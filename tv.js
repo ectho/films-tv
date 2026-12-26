@@ -50,6 +50,15 @@
 .films-tv-player{position:fixed;z-index:2147483605;bottom:20px;right:24px;padding:8px;border:1px solid #485565;border-radius:12px;background:#111720}
 .films-tv-player.films-tv-player--theatre{top:20px;bottom:auto}
 .films-tv-player__status{margin:0 5px 8px;font-size:16px;max-width:430px;color:#f7f5f0}
+.films-tv-player.films-tv-player--episodes{top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;padding:5vh 4vw;border:0;border-radius:0;background:rgba(10,15,23,.82)}
+.films-tv-episodes{display:flex;flex-direction:column;width:100%;max-width:640px;max-height:90vh;padding:18px;border:1px solid #485565;border-radius:14px;background:#111720}
+.films-tv-episodes__header{display:flex;align-items:center;justify-content:space-between;margin:0 5px 14px}
+.films-tv-episodes__title{margin:0;color:#f7f5f0;font:700 29px/1.2 Arial,sans-serif}
+.films-tv-episodes__list{min-height:0;overflow:auto;padding:5px}
+.films-tv-player button.films-tv-episodes__item{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 0 8px;white-space:normal;text-align:left}
+.films-tv-player button.films-tv-episodes__item:last-child{margin-bottom:0}
+.films-tv-player button.films-tv-episodes__item[aria-current="true"]{border-color:#ffcf79}
+.films-tv-episodes__duration{margin-left:14px;color:#c3cbd6;font-size:15px;white-space:nowrap}
 .lecteur.films-tv__theatre{position:fixed!important;z-index:2147483599!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;max-width:none!important;max-height:none!important;border-radius:0!important;background:#000!important}
 .lecteur.films-tv__theatre .lecteur__film{position:absolute!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;top:0!important;left:0!important;margin:0!important;border:0!important}
 @media(max-width:850px){.films-tv__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.films-tv__heading{font-size:27px}}
@@ -689,6 +698,10 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
   function mountPlayerControls() {
     var toolbar = element('div', { class: 'films-tv-player', 'aria-label': 'Commandes du film' });
     var status = element('p', { class: 'films-tv-player__status', role: 'status', hidden: '' });
+    var episodeSelector = '[data-serie] button[data-episode]:not(:disabled)';
+    var episodeMenu;
+    var episodeList;
+    var episodeStatus;
     var viewing = null;
     var backBlockedUntil = 0;
     try {
@@ -698,11 +711,79 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     function goToCatalogue() { location.replace(featuredUrl); }
     var catalogue = button('Retour au catalogue', goToCatalogue);
     var play = button('Lecture en plein écran', togglePlayer, { class: 'films-tv__primary' });
-    var bar = append(element('div', { class: 'films-tv-player__actions' }), [catalogue, play]);
+    var episodes = button('Épisodes', showEpisodes, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+    episodes.hidden = !document.querySelector(episodeSelector);
+    var bar = append(element('div', { class: 'films-tv-player__actions' }), [catalogue, episodes, play]);
     append(toolbar, [status, bar]);
     document.body.appendChild(toolbar);
-    var remote = remoteControls(toolbar, function () { return play; });
-    remote.select(play);
+    var remote = remoteControls(toolbar, function () { return episodes.hidden ? play : episodes; });
+    remote.select(remote.current());
+
+    if (episodes.hidden && document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () {
+        if (viewing || !document.querySelector(episodeSelector)) return;
+        var selectEpisodes = remote.current() === play;
+        episodes.hidden = false;
+        if (selectEpisodes) remote.select(episodes);
+      });
+    }
+
+    function episodesOpen() { return episodeMenu && !episodeMenu.hidden; }
+
+    function hideEpisodes() {
+      episodeMenu.hidden = true;
+      episodes.setAttribute('aria-expanded', 'false');
+      toolbar.classList.remove('films-tv-player--episodes');
+      bar.hidden = false;
+      remote.select(episodes);
+    }
+
+    function showEpisodes() {
+      var available = document.querySelectorAll(episodeSelector);
+      if (!available.length || viewing) return;
+      if (!episodeMenu) {
+        var title = element('h2', { id: 'films-tv-episodes-title', class: 'films-tv-episodes__title' }, 'Épisodes');
+        var back = button('Retour à la fiche', hideEpisodes);
+        var header = append(element('div', { class: 'films-tv-episodes__header' }), [title, back]);
+        episodeStatus = element('p', { class: 'films-tv-player__status', role: 'status', hidden: '' });
+        episodeList = element('div', { class: 'films-tv-episodes__list' });
+        episodeMenu = append(element('div', {
+          class: 'films-tv-episodes', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title.id
+        }), [header, episodeStatus, episodeList]);
+        toolbar.appendChild(episodeMenu);
+      }
+
+      var current = null;
+      episodeList.textContent = '';
+      Array.prototype.forEach.call(available, function (source) {
+        var label = text(source.querySelector('b')) || 'Épisode ' + source.getAttribute('data-episode');
+        var duration = text(source.querySelector('span'));
+        var item = button('', function () {
+          source.click();
+          if (source.getAttribute('aria-current') !== 'true') {
+            episodeStatus.textContent = 'Cet épisode est encore indisponible. Réessaie dans un instant.';
+            episodeStatus.hidden = false;
+            return;
+          }
+          togglePlayer();
+        }, { class: 'films-tv-episodes__item' });
+        item.appendChild(element('span', {}, label));
+        if (duration) item.appendChild(element('span', { class: 'films-tv-episodes__duration' }, duration));
+        if (source.getAttribute('aria-current') === 'true') {
+          item.setAttribute('aria-current', 'true');
+          current = item;
+        }
+        episodeList.appendChild(item);
+      });
+
+      status.hidden = true;
+      episodeStatus.hidden = true;
+      bar.hidden = true;
+      episodes.setAttribute('aria-expanded', 'true');
+      toolbar.classList.add('films-tv-player--episodes');
+      episodeMenu.hidden = false;
+      remote.select(current || episodeList.firstElementChild);
+    }
 
     function showStatus(message) {
       status.textContent = message;
@@ -750,6 +831,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
 
     function togglePlayer() {
       if (viewing) { leavePlayer(); return; }
+      if (episodesOpen()) hideEpisodes();
       var player = document.querySelector('.lecteur');
       if (!player) { showStatus('Le lecteur est introuvable sur cette fiche.'); return; }
       var frame = player.querySelector('iframe.lecteur__film');
@@ -759,6 +841,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       player.classList.add('films-tv__theatre');
       toolbar.classList.add('films-tv-player--theatre');
       catalogue.hidden = true;
+      episodes.hidden = true;
       play.textContent = 'Quitter le plein écran';
       if (frame) {
         frame.addEventListener('load', connect);
@@ -816,6 +899,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         event.stopImmediatePropagation();
         if (event.repeat || Date.now() < backBlockedUntil) return;
         if (viewing) leavePlayer();
+        else if (episodesOpen()) hideEpisodes();
         else goToCatalogue();
         return;
       }
@@ -843,7 +927,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       }
 
       var direction = arrowName(event);
-      if (direction === 'ArrowUp' || direction === 'ArrowDown') {
+      if (!episodesOpen() && (direction === 'ArrowUp' || direction === 'ArrowDown')) {
         event.preventDefault();
         event.stopPropagation();
         window.scrollBy(0, Math.round(window.innerHeight * (direction === 'ArrowDown' ? 0.55 : -0.55)));
