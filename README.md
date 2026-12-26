@@ -7,7 +7,7 @@ Module TizenBrew adapté à la Samsung Q60R (Tizen 5). Il ouvre la rubrique **À
 1. Décompresse l’archive sur le PC.
 2. Crée un dépôt **public** nommé `films-tv` sur [GitHub](https://github.com/new). Ajoute `package.json` et `tv.js` à la **racine** du dépôt, sur la branche `main`. Tu peux aussi ajouter ce guide. Un dépôt sans fichier peut utiliser le lien **uploading an existing file** pour son premier envoi.
 3. Sur la télé, ouvre **TizenBrew**, à l’écran où tu vois la vignette **TizenTube**.
-4. Ouvre **Module Manager → Add GitHub Module**. Saisis `TON-PSEUDO/films-tv@main` en mettant ton vrai pseudo GitHub, puis valide.
+4. Ouvre **Module Manager → Add GitHub Module**. Saisis `ectho/films-tv@main` en mettant ton vrai pseudo GitHub, puis valide.
 5. Ferme et rouvre TizenBrew. Ouvre la vignette **Films TV**.
 
 ## Utilisation
