@@ -13,7 +13,20 @@
   var playbackExitKey = 'films-tv-sortie-lecteur';
   var playbackMessage = 'films-tv-playback';
   var catalogueOrigin = /^https:\/\/(www\.)?ivdid\.com$/i;
-  var playerOrigin = /^https:\/\/(www\.)?(sharecloudy\.com|vrodaz\.com)$/i;
+  var genres = [
+    { id: 1, title: 'Action', color: '#62333b' },
+    { id: 2, title: 'Animation', color: '#494079' },
+    { id: 4, title: 'Aventure', color: '#315448' },
+    { id: 6, title: 'Comédie', color: '#695036' },
+    { id: 26, title: 'Documentaire', color: '#464f37' },
+    { id: 7, title: 'Drame', color: '#544050' },
+    { id: 8, title: 'Fantastique', color: '#47385d' },
+    { id: 9, title: 'Horreur', color: '#4e2537' },
+    { id: 10, title: 'Policier', color: '#384b5c' },
+    { id: 11, title: 'Science-fiction', color: '#313f67' },
+    { id: 3, title: 'Spectacle', color: '#5d3760' },
+    { id: 12, title: 'Thriller', color: '#285358' }
+  ];
 
   var css = `
 .films-tv[hidden],.films-tv-player[hidden],.films-tv [hidden],.films-tv-player [hidden]{display:none!important}
@@ -24,6 +37,7 @@
 .films-tv__bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
 .films-tv__brand{color:#fff3dd;font-size:27px;font-weight:700;letter-spacing:-.03em}
 .films-tv__actions,.films-tv__form,.films-tv__pagination,.films-tv-player__actions{display:flex;align-items:center}
+.films-tv__actions{flex-wrap:wrap}
 .films-tv__actions>*,.films-tv__form>*,.films-tv__pagination>*,.films-tv-player__actions>*{margin-left:12px}
 .films-tv__actions>:first-child,.films-tv__form>:first-child,.films-tv__pagination>:first-child,.films-tv-player__actions>:first-child{margin-left:0}
 .films-tv button,.films-tv input,.films-tv-player button{font:inherit;text-transform:none;min-height:48px;margin-top:0;margin-bottom:0;border:1px solid #46515f;border-radius:8px;line-height:1.2;color:#fff4e2;background:#222c39;padding:10px 15px;box-shadow:none}
@@ -47,8 +61,15 @@
 .films-tv :focus,.films-tv-player :focus,.films-tv .films-tv__selected,.films-tv-player .films-tv__selected{outline:3px solid #ffcf79!important;outline-offset:3px!important}
 .films-tv a.films-tv__card:focus,.films-tv a.films-tv__card.films-tv__selected{border-color:#ffcf79;background:#314055}
 .films-tv__pagination{margin:20px 0 8px}
+.films-tv.films-tv--genres{z-index:2147483601;display:flex;background:radial-gradient(ellipse at 12% 0%,#302630 0,transparent 52%),radial-gradient(ellipse at 93% 100%,#1a2c39 0,transparent 48%),#111720}
+.films-tv-genres__inner{width:100%;max-width:1240px;margin:auto;padding:40px 5vw}
+.films-tv-genres__header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.films-tv-genres__title{margin:0;color:#fff4e2;font:700 46px/1.05 Arial,sans-serif;letter-spacing:-.04em}
+.films-tv-genres__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:16px}
+.films-tv button.films-tv-genres__tile{position:relative;display:flex;align-items:flex-end;min-height:110px;padding:18px;border:1px solid rgba(255,255,255,.18);border-radius:14px;background:linear-gradient(145deg,var(--genre-color,#414754),#171e29 94%);box-shadow:0 10px 24px rgba(0,0,0,.2);color:#fff9ef;font-size:22px;white-space:normal;text-align:left;overflow:hidden}
+.films-tv-genres__tile::before{content:'';position:absolute;top:-37%;right:-6%;width:112px;height:112px;border:1px solid rgba(255,255,255,.22);border-radius:22px;transform:rotate(27deg);pointer-events:none}
+.films-tv button.films-tv-genres__tile[aria-current="true"]{border-color:#ffcf79}
 .films-tv-player{position:fixed;z-index:2147483605;bottom:20px;right:24px;padding:8px;border:1px solid #485565;border-radius:12px;background:#111720}
-.films-tv-player.films-tv-player--theatre{top:20px;bottom:auto}
 .films-tv-player__status{margin:0 5px 8px;font-size:16px;max-width:430px;color:#f7f5f0}
 .films-tv-player.films-tv-player--episodes{top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;padding:5vh 4vw;border:0;border-radius:0;background:rgba(10,15,23,.82)}
 .films-tv-episodes{display:flex;flex-direction:column;width:100%;max-width:640px;max-height:90vh;padding:18px;border:1px solid #485565;border-radius:14px;background:#111720}
@@ -60,9 +81,11 @@
 .films-tv-player button.films-tv-episodes__item[aria-current="true"]{border-color:#ffcf79}
 .films-tv-episodes__duration{margin-left:14px;color:#c3cbd6;font-size:15px;white-space:nowrap}
 .lecteur.films-tv__theatre{position:fixed!important;z-index:2147483599!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;max-width:none!important;max-height:none!important;border-radius:0!important;background:#000!important}
+.lecteur.films-tv__theatre:focus{outline:none!important}
 .lecteur.films-tv__theatre .lecteur__film{position:absolute!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;top:0!important;left:0!important;margin:0!important;border:0!important}
-@media(max-width:850px){.films-tv__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.films-tv__heading{font-size:27px}}
-@media(max-width:560px){.films-tv__grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:14px}.films-tv__bar,.films-tv__results{align-items:flex-start;flex-direction:column}.films-tv__brand{margin-bottom:14px}.films-tv__status{margin:5px 0 0;text-align:left}.films-tv-player{bottom:12px;right:12px}.films-tv button,.films-tv-player button{font-size:15px}}
+@media(min-width:1500px){.films-tv-genres__inner{max-width:1410px}.films-tv-genres__title{font-size:52px}.films-tv button.films-tv-genres__tile{min-height:135px;font-size:26px}}
+@media(max-width:850px){.films-tv__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.films-tv__heading{font-size:27px}.films-tv-genres__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.films-tv__grid,.films-tv-genres__grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:14px}.films-tv__bar,.films-tv__results{align-items:flex-start;flex-direction:column}.films-tv__brand{margin-bottom:14px}.films-tv__status{margin:5px 0 0;text-align:left}.films-tv-player{bottom:12px;right:12px}.films-tv button,.films-tv-player button{font-size:15px}.films-tv button.films-tv-genres__tile{min-height:82px;padding:12px;font-size:18px}.films-tv-genres__title{font-size:34px}}
 `;
 
   var playerCss = `
@@ -128,7 +151,9 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }
     try {
       var url = new URL(value, location.href);
-      if (url.protocol === 'https:' && (url.origin === location.origin || url.hostname === 'image.tmdb.org') &&
+      var posterHost = url.hostname === 'image.tmdb.org' || url.hostname === 'i.imgur.com';
+      if (posterHost && url.protocol === 'http:') url.protocol = 'https:';
+      if (url.protocol === 'https:' && (url.origin === location.origin || posterHost) &&
           /\.(?:jpg|jpeg|png|webp)$/i.test(url.pathname)) {
         if (url.hostname === 'image.tmdb.org') url.pathname = url.pathname.replace(/^\/t\/p\/(?:original|w\d+)\//, '/t/p/w342/');
         return url.href;
@@ -285,7 +310,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     var nativeGrid = document.querySelector('.gr[data-suite="genre"][data-genre="29"]');
     var initial = nativeGrid ? fromCards(nativeGrid) : [];
     var total = nativeGrid ? Number(nativeGrid.getAttribute('data-total')) : 0;
-    var state = { mode: 'featured', term: '', films: [], offset: 0, total: total, more: true, busy: false, xhr: null, requestId: 0, failed: false };
+    var state = { mode: 'featured', term: '', genre: null, films: [], offset: 0, total: total, more: true, busy: false, xhr: null, requestId: 0, failed: false };
     var previousOverflow = document.body.style.overflow;
     var panel = element('div', { class: 'films-tv', 'aria-label': 'Films TV' });
     var content = element('div', { class: 'films-tv__inner' });
@@ -298,24 +323,106 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     var moreButton = button('Afficher plus', loadMore);
     var retryButton = button('Réessayer', loadMore, { hidden: '' });
     var featuredButton = button('À l’affiche', showFeatured);
+    var genreButton = button('Genres', openGenres, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
     var originalButton = button('Ouvrir le site', showOriginal);
     var reopen = button('Revenir à Films TV', showPanel, { class: 'films-tv__primary' });
     var switcher = append(element('div', { class: 'films-tv-player', hidden: '' }), [reopen]);
     var searchForm = append(element('form', { class: 'films-tv__form', role: 'search' }), [search, searchButton]);
-    var actions = append(element('div', { class: 'films-tv__actions' }), [featuredButton, originalButton]);
+    var actions = append(element('div', { class: 'films-tv__actions' }), [featuredButton, genreButton, originalButton]);
     var bar = append(element('div', { class: 'films-tv__bar' }), [element('span', { class: 'films-tv__brand' }, 'Films TV'), actions]);
     var results = append(element('div', { class: 'films-tv__results' }), [heading, status]);
     var pagination = append(element('div', { class: 'films-tv__pagination' }), [moreButton, retryButton]);
+    var genreTitle = element('h1', { id: 'films-tv-genres-title', class: 'films-tv-genres__title' }, 'Genres');
+    var genreClose = button('Fermer', closeGenres);
+    var genreHeader = append(element('div', { class: 'films-tv-genres__header' }), [genreTitle, genreClose]);
+    var genreGrid = element('div', { class: 'films-tv-genres__grid' });
+    var genreScreen = append(element('div', {
+      class: 'films-tv films-tv--genres', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': genreTitle.id, hidden: ''
+    }), [append(element('div', { class: 'films-tv-genres__inner' }), [genreHeader, genreGrid])]);
+    var genreTiles = genres.map(function (genre) {
+      var tile = button(genre.title, function () { showGenre(genre); }, { class: 'films-tv-genres__tile' });
+      tile.style.setProperty('--genre-color', genre.color);
+      genreGrid.appendChild(tile);
+      return tile;
+    });
     append(content, [bar, searchForm, results, grid, pagination]);
     panel.appendChild(content);
-    append(document.body, [panel, switcher]);
+    append(document.body, [panel, genreScreen, switcher]);
     var remote = remoteControls(panel, function () { return grid.querySelector('a') || search; });
+    var genreRemote = remoteControls(genreScreen, function () { return genreTiles[0]; });
+    var posterMargin = 450;
+    var posterFrame = 0;
+    var posterObserver = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (grid.contains(entry.target)) setPosterVisible(entry.target, entry.isIntersecting || entry.intersectionRatio > 0);
+      });
+    }, { root: panel, rootMargin: posterMargin + 'px 0px' }) : null;
+    if (!posterObserver) {
+      panel.addEventListener('scroll', schedulePosters);
+      window.addEventListener('resize', schedulePosters);
+    }
+
+    function openGenres() {
+      var active = genreTiles[0];
+      genreTiles.forEach(function (tile, index) {
+        if (state.genre === genres[index]) {
+          tile.setAttribute('aria-current', 'true');
+          active = tile;
+        } else tile.removeAttribute('aria-current');
+      });
+      genreScreen.hidden = false;
+      genreScreen.scrollTop = 0;
+      genreButton.setAttribute('aria-expanded', 'true');
+      genreRemote.select(active);
+      panel.setAttribute('aria-hidden', 'true');
+    }
+
+    function closeGenres() {
+      genreScreen.hidden = true;
+      genreButton.setAttribute('aria-expanded', 'false');
+      panel.removeAttribute('aria-hidden');
+      remote.select(genreButton);
+    }
+
+    function setPosterVisible(poster, visible) {
+      var image = poster.querySelector('img');
+      if (!visible) {
+        if (image) image.remove();
+        return;
+      }
+      var address = poster.getAttribute('data-poster');
+      if (image || !address) return;
+      var fallback = /^https:\/\/image\.tmdb\.org\/t\/p\/w342\//.test(address) ? address.replace('/w342/', '/w185/') : '';
+      image = element('img', { alt: '', decoding: 'async' });
+      image.addEventListener('error', function () {
+        if (image.parentNode !== poster) return;
+        if (fallback) {
+          image.src = fallback;
+          fallback = '';
+        } else image.remove();
+      });
+      poster.appendChild(image);
+      image.src = address;
+    }
+
+    function schedulePosters() {
+      if (posterObserver || posterFrame) return;
+      posterFrame = requestAnimationFrame(function () {
+        posterFrame = 0;
+        var viewport = panel.getBoundingClientRect();
+        Array.prototype.forEach.call(grid.querySelectorAll('[data-poster]'), function (poster) {
+          var rect = poster.getBoundingClientRect();
+          setPosterVisible(poster, !panel.hidden && rect.bottom >= viewport.top - posterMargin && rect.top <= viewport.bottom + posterMargin);
+        });
+      });
+    }
 
     function showOriginal() {
       panel.hidden = true;
       document.body.style.overflow = previousOverflow;
       switcher.hidden = false;
       focus(reopen);
+      schedulePosters();
     }
 
     function showPanel() {
@@ -323,16 +430,15 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       panel.hidden = false;
       document.body.style.overflow = 'hidden';
       remote.select(grid.querySelector('a') || search);
+      schedulePosters();
     }
 
     function createCard(movie) {
       var card = element('a', { class: 'films-tv__card', href: movie.href, tabindex: '0' });
       var poster = append(element('div', { class: 'films-tv__poster', 'aria-hidden': 'true' }), [element('span', {}, '▶︎')]);
       if (movie.poster) {
-        var image = element('img', { alt: '', loading: 'lazy', decoding: 'async' });
-        image.addEventListener('error', function () { image.remove(); });
-        image.src = movie.poster;
-        poster.appendChild(image);
+        poster.setAttribute('data-poster', movie.poster);
+        if (posterObserver) posterObserver.observe(poster);
       }
       var body = append(element('div', { class: 'films-tv__card-body' }), [element('span', { class: 'films-tv__title' }, movie.title)]);
       if (movie.year) body.appendChild(element('span', { class: 'films-tv__year' }, movie.year));
@@ -343,7 +449,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         event.stopPropagation();
         try {
           sessionStorage.setItem(storageKey, JSON.stringify({
-            mode: state.mode, term: state.term, films: state.films, offset: state.offset,
+            mode: state.mode, term: state.term, genre: state.genre && state.genre.id, films: state.films, offset: state.offset,
             total: state.total, more: state.more, href: movie.href, time: Date.now()
           }));
         } catch (ignore) { /* Browsing works when storage is disabled. */ }
@@ -363,6 +469,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         newCards.appendChild(createCard(movie));
       });
       grid.appendChild(newCards);
+      schedulePosters();
     }
 
     function updateStatus() {
@@ -386,17 +493,19 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       state.busy = false;
     }
 
-    function begin(mode, term) {
+    function begin(mode, term, genre) {
       abortCurrent();
       state.mode = mode;
       state.term = term;
+      state.genre = genre || null;
       state.films = [];
       state.offset = 0;
       state.total = 0;
       state.more = true;
       state.failed = false;
+      if (posterObserver) posterObserver.disconnect();
       grid.textContent = '';
-      heading.textContent = mode === 'search' ? 'Résultats pour « ' + term + ' »' : 'À l’affiche';
+      heading.textContent = mode === 'search' ? 'Résultats pour « ' + term + ' »' : (genre ? genre.title : 'À l’affiche');
       panel.scrollTop = 0;
     }
 
@@ -423,10 +532,10 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       var searching = state.mode === 'search';
       var activated = remote.current();
       var focusAfterLoad = activated === moreButton || activated === retryButton ||
-        (searching && before === 0 && activated === searchButton);
+        (before === 0 && ((searching && activated === searchButton) || (state.genre && activated === genreButton)));
       var params = { offset: state.offset, limit: batch };
       if (searching) params.searchword = state.term;
-      else params.catid = 29;
+      else params.catid = state.genre ? state.genre.id : 29;
       state.busy = true;
       state.failed = false;
       updateStatus();
@@ -440,7 +549,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         addMovies(items);
         if (advanced > 0 && state.films.length === before) state.more = false;
         updateStatus();
-        if (focusAfterLoad) remote.select(grid.children[before] || grid.lastElementChild || search);
+        if (focusAfterLoad && genreScreen.hidden) remote.select(grid.children[before] || grid.lastElementChild || search);
       }
 
       function fail() {
@@ -448,7 +557,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         state.failed = true;
         state.xhr = null;
         updateStatus();
-        if (focusAfterLoad) remote.select(retryButton);
+        if (focusAfterLoad && genreScreen.hidden) remote.select(retryButton);
       }
 
       function useNativeResults() {
@@ -493,13 +602,22 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       else updateStatus();
     }
 
+    function showGenre(genre) {
+      closeGenres();
+      begin('genre', '', genre);
+      search.value = '';
+      loadMore();
+    }
+
     function restore() {
       try {
         var saved = JSON.parse(sessionStorage.getItem(storageKey));
         if (!saved || Date.now() - saved.time > 7200000 || !Array.isArray(saved.films)) return null;
         sessionStorage.removeItem(storageKey);
         var savedTerm = String(saved.term || '').slice(0, 120);
-        begin(saved.mode === 'search' && savedTerm ? 'search' : 'featured', savedTerm);
+        var savedGenre = saved.mode === 'genre' && genres.find(function (genre) { return genre.id === saved.genre; });
+        if (saved.mode === 'genre' && !savedGenre) return null;
+        begin(savedGenre ? 'genre' : (saved.mode === 'search' && savedTerm ? 'search' : 'featured'), savedTerm, savedGenre);
         search.value = state.term;
         state.offset = Math.max(0, Number(saved.offset) || 0);
         state.total = Math.max(0, Number(saved.total) || 0);
@@ -524,13 +642,25 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     });
 
     window.addEventListener('keydown', function (event) {
-      if (redKey(event)) { event.preventDefault(); event.stopPropagation(); showPanel(); return; }
+      if (redKey(event)) {
+        event.preventDefault(); event.stopPropagation();
+        if (!genreScreen.hidden) closeGenres();
+        showPanel();
+        return;
+      }
       if (panel.hidden && document.activeElement === reopen && selectKey(event)) {
         event.preventDefault(); event.stopPropagation(); showPanel(); return;
       }
       if (panel.hidden) return;
+      if (!genreScreen.hidden) {
+        if (backKey(event)) {
+          event.preventDefault(); event.stopImmediatePropagation();
+          if (!event.repeat) closeGenres();
+        } else genreRemote.handle(event);
+        return;
+      }
       if (backKey(event)) {
-        if (document.activeElement === search || state.mode !== 'search') return;
+        if (document.activeElement === search || state.mode === 'featured') return;
         event.preventDefault(); event.stopPropagation();
         showFeatured(); remote.select(featuredButton);
         return;
@@ -576,8 +706,8 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }
   }
 
-  function postPlayback(target, origin, action) {
-    target.postMessage({ type: playbackMessage, action: action }, origin);
+  function postPlayback(target, origin, action, channel) {
+    target.postMessage({ type: playbackMessage, action: action, channel: channel }, origin);
   }
 
   function exitNativeFullscreen() {
@@ -604,6 +734,8 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     root.setAttribute('data-films-tv-embedded', '');
 
     var open = false;
+    var channel = 0;
+    var waitingForPlayer;
     var backPendingRelease = false;
     var label;
     var hideTimer;
@@ -637,27 +769,50 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       if (typeof window.jwplayer === 'function') {
         try { player = window.jwplayer('player'); } catch (ignore) { /* The player can still be loading. */ }
       }
-      var video = document.querySelector('#player video');
+      var video = document.querySelector('#player video') || document.querySelector('video');
       if (player && typeof player.getState === 'function' && controlMedia(action, player, null, showStatus)) return true;
       return controlMedia(action, null, video, showStatus);
+    }
+
+    function stopWaitingForPlayer() {
+      if (!waitingForPlayer) return;
+      waitingForPlayer.disconnect();
+      waitingForPlayer = null;
+    }
+
+    function notifyOpened() {
+      if (!open || !document.querySelector('#player, .jwplayer, video')) return false;
+      stopWaitingForPlayer();
+      postPlayback(window.parent, parentOrigin, 'opened', channel);
+      return true;
     }
 
     window.addEventListener('message', function (event) {
       var message = event.data;
       if (event.source !== window.parent || !catalogueOrigin.test(event.origin) || !message || message.type !== playbackMessage) return;
-      parentOrigin = event.origin;
       if (message.action === 'connect') {
-        postPlayback(window.parent, parentOrigin, 'ready');
-      } else if (message.action === 'open') {
+        if (!Number.isSafeInteger(message.channel) || message.channel < 1) return;
+        parentOrigin = event.origin;
+        channel = message.channel;
+        postPlayback(window.parent, parentOrigin, 'ready', channel);
+        return;
+      }
+      if (!channel || event.origin !== parentOrigin || message.channel !== channel) return;
+
+      if (message.action === 'open') {
         open = true;
         syncDisplay();
-        postPlayback(window.parent, parentOrigin, 'opened');
+        if (!notifyOpened() && !waitingForPlayer) {
+          waitingForPlayer = new MutationObserver(notifyOpened);
+          waitingForPlayer.observe(root, { childList: true, subtree: true });
+        }
       } else if (message.action === 'close') {
         open = false;
+        stopWaitingForPlayer();
         playAction('pause');
         syncDisplay();
         var result = exitNativeFullscreen();
-        var closed = function () { postPlayback(window.parent, event.origin, 'closed'); };
+        var closed = function () { postPlayback(window.parent, event.origin, 'closed', message.channel); };
         if (result && result.then) result.then(closed, closed);
         else requestAnimationFrame(closed);
       } else if (open && /^(toggle|pause|play|rewind|forward)$/.test(message.action)) {
@@ -670,10 +825,10 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       var back = backKey(event);
       if (!open && !(back && backPendingRelease)) return;
       if (back) {
-        if (open && !event.repeat) postPlayback(window.parent, parentOrigin, 'back');
+        if (open && !event.repeat) postPlayback(window.parent, parentOrigin, 'back', channel);
         backPendingRelease = true;
       } else if (redKey(event) || greenKey(event)) {
-        if (!event.repeat) postPlayback(window.parent, parentOrigin, redKey(event) ? 'catalogue' : 'back');
+        if (!event.repeat) postPlayback(window.parent, parentOrigin, redKey(event) ? 'catalogue' : 'back', channel);
       } else {
         var action = transportAction(event);
         if (!action) return;
@@ -692,7 +847,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }, true);
 
     document.addEventListener('DOMContentLoaded', syncDisplay);
-    if (parentOrigin) postPlayback(window.parent, parentOrigin, 'ready');
+    if (parentOrigin) postPlayback(window.parent, parentOrigin, 'available', 0);
   }
 
   function mountPlayerControls() {
@@ -703,6 +858,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     var episodeList;
     var episodeStatus;
     var viewing = null;
+    var playbackChannel = 0;
     var backBlockedUntil = 0;
     try {
       backBlockedUntil = Number(sessionStorage.getItem(playbackExitKey)) || 0;
@@ -791,15 +947,23 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }
 
     function connect() {
-      if (!viewing || !viewing.frame || !viewing.frame.contentWindow) return;
-      // The player can redirect to a different supported origin before replying.
-      postPlayback(viewing.frame.contentWindow, '*', 'connect');
+      if (!viewing || viewing.closing || !viewing.frame || !viewing.frame.contentWindow) return;
+      // Only the active player frame receives this probe. Commands use its exact response origin.
+      postPlayback(viewing.frame.contentWindow, '*', 'connect', viewing.channel);
+    }
+
+    function onPlayerLoad() {
+      if (!viewing || viewing.closing) return;
+      viewing.origin = '';
+      viewing.opened = false;
+      viewing.player.focus();
+      connect();
     }
 
     function sendAction(action) {
       var target = viewing.frame && viewing.frame.contentWindow;
       if (!target || !viewing.origin) return false;
-      postPlayback(target, viewing.origin, action);
+      postPlayback(target, viewing.origin, action, viewing.channel);
       return true;
     }
 
@@ -835,18 +999,16 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       var player = document.querySelector('.lecteur');
       if (!player) { showStatus('Le lecteur est introuvable sur cette fiche.'); return; }
       var frame = player.querySelector('iframe.lecteur__film');
-      viewing = { player: player, frame: frame, origin: '', closing: false, closeTimer: 0 };
+      viewing = { player: player, frame: frame, origin: '', channel: ++playbackChannel, opened: false, closing: false, closeTimer: 0 };
       status.hidden = true;
       document.body.style.overflow = 'hidden';
       player.classList.add('films-tv__theatre');
-      toolbar.classList.add('films-tv-player--theatre');
-      catalogue.hidden = true;
-      episodes.hidden = true;
-      play.textContent = 'Quitter le plein écran';
+      toolbar.hidden = true;
+      player.setAttribute('tabindex', '-1');
+      player.focus();
       if (frame) {
-        frame.addEventListener('load', connect);
+        frame.addEventListener('load', onPlayerLoad);
         connect();
-        frame.focus();
       } else {
         var trigger = player.querySelector('button.lecteur__jouer, a.lecteur__jouer[href]');
         if (trigger && !player.classList.contains('joue')) trigger.click();
@@ -854,16 +1016,19 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }
 
     window.addEventListener('message', function (event) {
-      if (!viewing || !viewing.frame || event.source !== viewing.frame.contentWindow || !playerOrigin.test(event.origin)) return;
+      if (!viewing || !viewing.frame || event.source !== viewing.frame.contentWindow || event.origin.indexOf('https://') !== 0) return;
       var message = event.data;
       if (!message || message.type !== playbackMessage) return;
+      if (message.action === 'available') { connect(); return; }
+      if (message.channel !== viewing.channel) return;
       if (message.action === 'ready') {
         if (viewing.closing) return;
         viewing.origin = event.origin;
         sendAction('open');
       } else if (viewing.origin === event.origin) {
         if (message.action === 'opened' && !viewing.closing) {
-          toolbar.hidden = true;
+          viewing.opened = true;
+          viewing.frame.focus();
         } else if (message.action === 'closed' && viewing.closing) {
           finishLeaving(viewing);
         } else if (message.action === 'back') {
@@ -892,7 +1057,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     window.addEventListener('keydown', function (event) {
       if (event.isComposing) return;
       var active = document.activeElement;
-      if (active && (active.isContentEditable || active.matches('input,textarea,select'))) return;
+      if (!viewing && active && (active.isContentEditable || active.matches('input,textarea,select'))) return;
 
       if (backKey(event)) {
         event.preventDefault();
@@ -919,10 +1084,9 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         event.preventDefault();
         event.stopPropagation();
         if (viewing.closing || (event.repeat && action !== 'rewind' && action !== 'forward')) return;
-        if (!sendAction(action)) {
-          if (viewing.frame) viewing.frame.focus();
-          else controlMedia(action, null, viewing.player.querySelector('video'), showStatus);
-        }
+        if (viewing.frame) {
+          if (viewing.opened) sendAction(action);
+        } else controlMedia(action, null, viewing.player.querySelector('video'), showStatus);
         return;
       }
 
@@ -962,7 +1126,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     else mountCatalogue();
   }
 
-  if (window.parent !== window && playerOrigin.test(location.origin)) {
+  if (window.parent !== window && location.protocol === 'https:' && !catalogueOrigin.test(location.origin)) {
     mountEmbeddedPlayer();
     return;
   }
