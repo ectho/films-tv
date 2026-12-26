@@ -1,13 +1,13 @@
 (function () {
   'use strict';
 
-  var path = location.pathname.match(/^\/([a-z0-9]+)\/(b|c|home)\/ivdid(?:\/|$)/i);
-  if (!/^(www\.)?ivdid\.com$/i.test(location.hostname) || !path || window.__filmsTvLoaded) return;
-  window.__filmsTvLoaded = true;
+  if (window.__filmsTvLoaded) return;
 
-  var base = '/' + path[1];
-  var featuredUrl = base + '/c/ivdid/29/0';
-  var homeUrl = base + '/home/ivdid';
+  var path;
+  var base;
+  var featuredUrl;
+  var homeUrl;
+  var startupObserver;
   var batch = 20;
   var storageKey = 'films-tv-retour-v1';
 
@@ -40,8 +40,8 @@
 .films-tv__card-body{display:block;padding:10px 11px 11px;min-height:75px}
 .films-tv__title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:17px;font-weight:700;line-height:1.25;color:#faf7f0}
 .films-tv__year{display:block;margin-top:5px;font-size:13px;color:#b8c2d0}
-.films-tv :focus,.films-tv-player :focus{outline:3px solid #ffcf79!important;outline-offset:3px!important}
-.films-tv a.films-tv__card:focus{border-color:#ffcf79;background:#314055}
+.films-tv :focus,.films-tv-player :focus,.films-tv .films-tv__selected,.films-tv-player .films-tv__selected{outline:3px solid #ffcf79!important;outline-offset:3px!important}
+.films-tv a.films-tv__card:focus,.films-tv a.films-tv__card.films-tv__selected{border-color:#ffcf79;background:#314055}
 .films-tv__pagination{margin:20px 0 8px}
 .films-tv-player{position:fixed;z-index:2147483605;bottom:20px;right:24px;padding:8px;border:1px solid #485565;border-radius:12px;background:#111720}
 .films-tv-player__status{margin:0 5px 8px;font-size:16px;max-width:430px;color:#f7f5f0}
@@ -80,7 +80,8 @@
   function focus(node) {
     if (!node || node.disabled) return;
     node.focus();
-    node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    try { node.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    catch (ignore) { node.scrollIntoView(false); }
   }
 
   function searchKey(value) {
@@ -159,19 +160,23 @@
 
   function arrowName(event) {
     var byCode = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
-    return byCode[event.keyCode] || (/^Arrow(?:Left|Right|Up|Down)$/.test(event.key) ? event.key : '');
+    var match = /^(?:Arrow)?(Left|Right|Up|Down)$/.exec(event.key) ||
+      /^(?:Arrow)?(Left|Right|Up|Down)$/.exec(event.code) ||
+      /^(?:Arrow)?(Left|Right|Up|Down)$/.exec(event.keyIdentifier);
+    return byCode[event.keyCode || event.which] || (match ? 'Arrow' + match[1] : '');
+  }
+
+  function selectKey(event) {
+    return (event.keyCode || event.which) === 13 || /^(Enter|Return|OK|Select)$/.test(event.key) ||
+      /^(Enter|NumpadEnter)$/.test(event.code);
   }
 
   function redKey(event) { return event.keyCode === 403 || event.key === 'ColorF0Red'; }
   function greenKey(event) { return event.keyCode === 404 || event.key === 'ColorF1Green'; }
   function backKey(event) { return event.keyCode === 10009 || event.key === 'Escape' || event.key === 'GoBack'; }
 
-  function moveFocus(container, direction) {
-    var nodes = Array.prototype.filter.call(container.querySelectorAll('a[href],button:not(:disabled),input'), function (node) {
-      return node.getClientRects().length > 0;
-    });
-    var current = document.activeElement;
-    if (nodes.indexOf(current) < 0) { focus(nodes[0]); return; }
+  function nextControl(nodes, current, direction) {
+    if (nodes.indexOf(current) < 0) return nodes[0];
     var horizontal = direction === 'ArrowLeft' || direction === 'ArrowRight';
     var forward = direction === 'ArrowRight' || direction === 'ArrowDown';
     var rect = current.getBoundingClientRect();
@@ -189,7 +194,57 @@
       var score = advance + lateral * 4;
       if (advance > 5 && score < best) { best = score; closest = node; }
     });
-    if (closest) focus(closest);
+    return closest || current;
+  }
+
+  function remoteControls(container, firstControl) {
+    var selector = 'a[href],button:not(:disabled),input';
+    var selected = null;
+
+    function available(node) {
+      return node && container.contains(node) && node.matches(selector) && node.getClientRects().length > 0;
+    }
+
+    function mark(node) {
+      if (!available(node) || node === selected) return;
+      if (selected) selected.classList.remove('films-tv__selected');
+      selected = node;
+      selected.classList.add('films-tv__selected');
+    }
+
+    function current() { return available(selected) ? selected : firstControl(); }
+
+    function select(node) {
+      if (!available(node)) return;
+      mark(node);
+      focus(node);
+    }
+
+    container.addEventListener('focusin', function (event) { mark(event.target); });
+
+    function handle(event) {
+      var control = current();
+      if (!available(control) || event.isComposing) return;
+      var direction = arrowName(event);
+      if (direction) {
+        if (document.activeElement === control && control.tagName === 'INPUT' &&
+            (direction === 'ArrowLeft' || direction === 'ArrowRight')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        var candidates = Array.prototype.filter.call(container.querySelectorAll(selector), available);
+        select(nextControl(candidates, control, direction));
+      } else if (selectKey(event) && control.tagName !== 'INPUT') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) control.click();
+      } else if (selectKey(event) && document.activeElement !== control) {
+        event.preventDefault();
+        event.stopPropagation();
+        select(control);
+      }
+    }
+
+    return { select: select, current: current, handle: handle };
   }
 
   function mountCatalogue() {
@@ -210,6 +265,8 @@
     var retryButton = button('Réessayer', loadMore, { hidden: '' });
     var featuredButton = button('À l’affiche', showFeatured);
     var originalButton = button('Ouvrir le site', showOriginal);
+    var reopen = button('Revenir à Films TV', showPanel, { class: 'films-tv__primary' });
+    var switcher = append(element('div', { class: 'films-tv-player', hidden: '' }), [reopen]);
     var searchForm = append(element('form', { class: 'films-tv__form', role: 'search' }), [search, searchButton]);
     var actions = append(element('div', { class: 'films-tv__actions' }), [featuredButton, originalButton]);
     var bar = append(element('div', { class: 'films-tv__bar' }), [element('span', { class: 'films-tv__brand' }, 'Films TV'), actions]);
@@ -217,21 +274,25 @@
     var pagination = append(element('div', { class: 'films-tv__pagination' }), [moreButton, retryButton]);
     append(content, [bar, searchForm, results, grid, pagination]);
     panel.appendChild(content);
-    document.body.appendChild(panel);
+    append(document.body, [panel, switcher]);
+    var remote = remoteControls(panel, function () { return grid.querySelector('a') || search; });
 
     function showOriginal() {
       panel.hidden = true;
       document.body.style.overflow = previousOverflow;
+      switcher.hidden = false;
+      focus(reopen);
     }
 
     function showPanel() {
+      switcher.hidden = true;
       panel.hidden = false;
       document.body.style.overflow = 'hidden';
-      focus(grid.querySelector('a') || search);
+      remote.select(grid.querySelector('a') || search);
     }
 
     function createCard(movie) {
-      var card = element('a', { class: 'films-tv__card', href: movie.href });
+      var card = element('a', { class: 'films-tv__card', href: movie.href, tabindex: '0' });
       var poster = append(element('div', { class: 'films-tv__poster', 'aria-hidden': 'true' }), [element('span', {}, '▶︎')]);
       if (movie.poster) {
         var image = element('img', { alt: '', loading: 'lazy', decoding: 'async' });
@@ -242,13 +303,17 @@
       var body = append(element('div', { class: 'films-tv__card-body' }), [element('span', { class: 'films-tv__title' }, movie.title)]);
       if (movie.year) body.appendChild(element('span', { class: 'films-tv__year' }, movie.year));
       append(card, [poster, body]);
-      card.addEventListener('click', function () {
+      card.addEventListener('click', function (event) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
         try {
           sessionStorage.setItem(storageKey, JSON.stringify({
             mode: state.mode, term: state.term, films: state.films, offset: state.offset,
             total: state.total, more: state.more, href: movie.href, time: Date.now()
           }));
         } catch (ignore) { /* Browsing works when storage is disabled. */ }
+        location.assign(movie.href);
       });
       return card;
     }
@@ -322,8 +387,9 @@
       var requestId = ++state.requestId;
       var before = state.films.length;
       var searching = state.mode === 'search';
-      var focusAfterLoad = document.activeElement === moreButton || document.activeElement === retryButton ||
-        (searching && before === 0 && document.activeElement === searchButton);
+      var activated = remote.current();
+      var focusAfterLoad = activated === moreButton || activated === retryButton ||
+        (searching && before === 0 && activated === searchButton);
       var params = { offset: state.offset, limit: batch };
       if (searching) params.searchword = state.term;
       else params.catid = 29;
@@ -340,7 +406,7 @@
         addMovies(items);
         if (advanced > 0 && state.films.length === before) state.more = false;
         updateStatus();
-        if (focusAfterLoad) focus(grid.children[before] || grid.lastElementChild || search);
+        if (focusAfterLoad) remote.select(grid.children[before] || grid.lastElementChild || search);
       }
 
       function fail() {
@@ -348,7 +414,7 @@
         state.failed = true;
         state.xhr = null;
         updateStatus();
-        if (focusAfterLoad) focus(retryButton);
+        if (focusAfterLoad) remote.select(retryButton);
       }
 
       function useNativeResults() {
@@ -416,31 +482,32 @@
     searchForm.addEventListener('submit', function (event) {
       event.preventDefault();
       var term = search.value.trim().slice(0, 120);
-      if (!term) { showFeatured(); focus(search); return; }
+      if (!term) { showFeatured(); remote.select(search); return; }
       search.blur();
       begin('search', term);
-      focus(searchButton);
+      remote.select(searchButton);
       loadMore();
     });
 
     window.addEventListener('keydown', function (event) {
       if (redKey(event)) { event.preventDefault(); event.stopPropagation(); showPanel(); return; }
+      if (panel.hidden && document.activeElement === reopen && selectKey(event)) {
+        event.preventDefault(); event.stopPropagation(); showPanel(); return;
+      }
       if (panel.hidden) return;
       if (backKey(event)) {
-        if (document.activeElement === search) return;
+        if (document.activeElement === search || state.mode !== 'search') return;
         event.preventDefault(); event.stopPropagation();
-        if (state.mode === 'search') { showFeatured(); focus(featuredButton); }
-        else showOriginal();
+        showFeatured(); remote.select(featuredButton);
+        return;
       }
-      var direction = arrowName(event);
-      if (!direction || (document.activeElement === search && (direction === 'ArrowLeft' || direction === 'ArrowRight'))) return;
-      event.preventDefault(); event.stopPropagation(); moveFocus(panel, direction);
+      remote.handle(event);
     }, true);
 
     var previous = restore();
     if (!previous) showFeatured();
     showPanel();
-    if (previous) focus(previous);
+    if (previous) remote.select(previous);
   }
 
   function mountPlayerControls() {
@@ -455,14 +522,15 @@
     append(toolbar, [status, bar]);
     document.body.appendChild(toolbar);
     play.hidden = !document.querySelector('.lecteur');
-    focus(play.hidden ? catalogue : play);
+    var remote = remoteControls(toolbar, function () { return play.hidden ? catalogue : play; });
+    remote.select(remote.current());
 
     function leaveTheatre() {
       watching.classList.remove('films-tv__theatre');
       document.body.style.overflow = overflow;
       watching = null;
       play.textContent = 'Lecture en plein écran';
-      focus(play);
+      remote.select(play);
     }
 
     function expandVisually(player) {
@@ -511,19 +579,39 @@
       if (redKey(event)) { event.preventDefault(); event.stopPropagation(); goToCatalogue(); return; }
       if (greenKey(event) && !play.hidden) { event.preventDefault(); event.stopPropagation(); togglePlayer(); return; }
       if (backKey(event) && watching) { event.preventDefault(); event.stopPropagation(); leaveTheatre(); return; }
-      var direction = arrowName(event);
-      if (direction && toolbar.contains(document.activeElement)) {
-        event.preventDefault(); event.stopPropagation(); moveFocus(toolbar, direction);
-      }
+      if (toolbar.contains(document.activeElement) || document.activeElement === document.body) remote.handle(event);
     }, true);
   }
 
   function start() {
+    if (!document.body || !document.head) return;
+    path = location.pathname.match(/^\/([a-z0-9]+)\/(b|c|home)\/ivdid(?:\/|$)/i);
+    if (!/^(www\.)?ivdid\.com$/i.test(location.hostname) || !path) return;
+
+    if (document.readyState === 'loading') {
+      var featuredGrid = document.querySelector('.gr[data-suite="genre"][data-genre="29"]');
+      var visibleCount = featuredGrid && Number(featuredGrid.getAttribute('data-depuis'));
+      var catalogueReady = featuredGrid && visibleCount > 0 && featuredGrid.querySelectorAll('a.c__titre').length >= visibleCount;
+      var playerReady = path[2] === 'b' && document.querySelector('.lecteur__jouer');
+      if (!catalogueReady && !playerReady) return;
+    }
+
+    if (startupObserver) startupObserver.disconnect();
+    document.removeEventListener('DOMContentLoaded', start);
+    if (window.__filmsTvLoaded) return;
+    window.__filmsTvLoaded = true;
+    base = '/' + path[1];
+    featuredUrl = base + '/c/ivdid/29/0';
+    homeUrl = base + '/home/ivdid';
     mountStyles();
     if (path[2] === 'b') mountPlayerControls();
     else mountCatalogue();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+    startupObserver = new MutationObserver(start);
+    startupObserver.observe(document, { childList: true, subtree: true });
+  }
+  start();
 }());
