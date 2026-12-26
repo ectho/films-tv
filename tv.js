@@ -10,6 +10,9 @@
   var startupObserver;
   var batch = 20;
   var storageKey = 'films-tv-retour-v1';
+  var playbackMessage = 'films-tv-playback';
+  var catalogueOrigin = /^https:\/\/(www\.)?ivdid\.com$/i;
+  var playerOrigin = /^https:\/\/(www\.)?(sharecloudy\.com|vrodaz\.com)$/i;
 
   var css = `
 .films-tv[hidden],.films-tv-player[hidden],.films-tv [hidden],.films-tv-player [hidden]{display:none!important}
@@ -47,10 +50,18 @@
 .films-tv-player.films-tv-player--theatre{top:20px;bottom:auto}
 .films-tv-player__status{margin:0 5px 8px;font-size:16px;max-width:430px;color:#f7f5f0}
 .lecteur.films-tv__theatre{position:fixed!important;z-index:2147483599!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;max-width:none!important;max-height:none!important;border-radius:0!important;background:#000!important}
-.lecteur.films-tv__theatre .lecteur__film,.lecteur:-webkit-full-screen .lecteur__film{width:100%!important;height:100%!important;top:0!important;left:0!important}
-.lecteur:fullscreen .lecteur__film{width:100%!important;height:100%!important;top:0!important;left:0!important}
+.lecteur.films-tv__theatre .lecteur__film{position:absolute!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;top:0!important;left:0!important;margin:0!important;border:0!important}
 @media(max-width:850px){.films-tv__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.films-tv__heading{font-size:27px}}
 @media(max-width:560px){.films-tv__grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:14px}.films-tv__bar,.films-tv__results{align-items:flex-start;flex-direction:column}.films-tv__brand{margin-bottom:14px}.films-tv__status{margin:5px 0 0;text-align:left}.films-tv-player{bottom:12px;right:12px}.films-tv button,.films-tv-player button{font-size:15px}}
+`;
+
+  var playerCss = `
+html.films-tv-embed,html.films-tv-embed body{width:100%!important;height:100%!important;min-width:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#000!important}
+html.films-tv-embed #player{position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;transform:none!important;aspect-ratio:auto!important;background:#000!important}
+html.films-tv-embed #player .jw-wrapper,html.films-tv-embed #player .jw-media{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+html.films-tv-embed #player video{position:absolute!important;top:0!important;left:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;transform:none!important;object-fit:contain!important}
+.films-tv-transport-status[hidden]{display:none!important}
+.films-tv-transport-status{position:fixed;left:50%;bottom:36px;z-index:2147483605;transform:translateX(-50%);padding:10px 18px;border-radius:8px;background:rgba(15,21,30,.94);color:#fff4e2;font:600 19px/1.3 Arial,sans-serif;pointer-events:none}
 `;
 
   function element(tag, attributes, label) {
@@ -175,6 +186,18 @@
   function redKey(event) { return event.keyCode === 403 || event.key === 'ColorF0Red'; }
   function greenKey(event) { return event.keyCode === 404 || event.key === 'ColorF1Green'; }
   function backKey(event) { return event.keyCode === 10009 || event.key === 'Escape' || event.key === 'GoBack'; }
+
+  function transportAction(event) {
+    var code = event.keyCode || event.which;
+    var key = event.key;
+    var direction = arrowName(event);
+    if (code === 412 || key === 'MediaRewind' || direction === 'ArrowLeft') return 'rewind';
+    if (code === 417 || key === 'MediaFastForward' || direction === 'ArrowRight') return 'forward';
+    if (code === 415 || key === 'MediaPlay') return 'play';
+    if (code === 19 || key === 'MediaPause') return 'pause';
+    if (code === 10252 || key === 'MediaPlayPause' || selectKey(event)) return 'toggle';
+    return '';
+  }
 
   function nextControl(nodes, current, direction) {
     if (nodes.indexOf(current) < 0) return nodes[0];
@@ -511,6 +534,125 @@
     if (previous) remote.select(previous);
   }
 
+  function controlMedia(action, player, video, report) {
+    if (!player && !video) return false;
+    try {
+      if (action === 'rewind' || action === 'forward') {
+        var duration = player ? player.getDuration() : video.duration;
+        var time = player ? player.getPosition() : video.currentTime;
+        if (!isFinite(duration) || duration <= 0 || !isFinite(time)) return false;
+
+        var delta = action === 'rewind' ? -10 : 10;
+        var position = Math.max(0, Math.min(duration, time + delta));
+        if (player) player.seek(position);
+        else video.currentTime = position;
+
+        var seconds = Math.floor(position % 60);
+        report((delta < 0 ? '−10 s' : '+10 s') + ' · ' + Math.floor(position / 60) + ':' + (seconds < 10 ? '0' : '') + seconds);
+        return true;
+      }
+
+      var state = player ? player.getState() : video.paused ? 'paused' : 'playing';
+      if (!state) return false;
+      var pause = action === 'pause' || (action === 'toggle' && (state === 'playing' || state === 'buffering'));
+      var target = player || video;
+      var result = pause ? target.pause() : target.play();
+      if (result && result.then) {
+        result.then(function () { report('Lecture'); }, function () { report('Appuie sur OK dans le lecteur.'); });
+      } else report(pause ? 'Pause' : 'Lecture');
+      return true;
+    } catch (ignore) {
+      return false;
+    }
+  }
+
+  function postPlayback(target, origin, action) {
+    target.postMessage({ type: playbackMessage, action: action }, origin);
+  }
+
+  // TizenBrew loads the module in each frame's own document.
+  function mountEmbeddedPlayer() {
+    var root = document.documentElement;
+    if (!root) {
+      var waitForRoot = new MutationObserver(function () {
+        if (!document.documentElement) return;
+        waitForRoot.disconnect();
+        mountEmbeddedPlayer();
+      });
+      waitForRoot.observe(document, { childList: true });
+      return;
+    }
+    var parentOrigin = location.ancestorOrigins && location.ancestorOrigins[0];
+    if ((parentOrigin && !catalogueOrigin.test(parentOrigin)) || root.hasAttribute('data-films-tv-embedded')) return;
+    root.setAttribute('data-films-tv-embedded', '');
+
+    var open = false;
+    var label;
+    var hideTimer;
+
+    function syncDisplay() {
+      if (!document.head || !document.body || !document.documentElement) return;
+      if (open && !label) {
+        var style = element('style', { id: 'films-tv-embed-styles' });
+        style.textContent = playerCss;
+        document.head.appendChild(style);
+        label = element('div', { class: 'films-tv-transport-status', role: 'status', hidden: '' });
+        document.body.appendChild(label);
+      }
+      document.documentElement.classList.toggle('films-tv-embed', open);
+      if (!open && label) label.hidden = true;
+    }
+
+    function showStatus(message) {
+      if (!open || !label) return;
+      clearTimeout(hideTimer);
+      label.textContent = message;
+      label.hidden = false;
+      hideTimer = setTimeout(function () { label.hidden = true; }, 2000);
+    }
+
+    function playAction(action) {
+      var player;
+      if (typeof window.jwplayer === 'function') {
+        try { player = window.jwplayer('player'); } catch (ignore) { /* The player can still be loading. */ }
+      }
+      var video = document.querySelector('#player video');
+      if (player && typeof player.getState === 'function' && controlMedia(action, player, null, showStatus)) return true;
+      return controlMedia(action, null, video, showStatus);
+    }
+
+    window.addEventListener('message', function (event) {
+      var message = event.data;
+      if (event.source !== window.parent || !catalogueOrigin.test(event.origin) || !message || message.type !== playbackMessage) return;
+      parentOrigin = event.origin;
+      if (message.action === 'connect') {
+        postPlayback(window.parent, parentOrigin, 'ready');
+      } else if (message.action === 'open' || message.action === 'close') {
+        open = message.action === 'open';
+        syncDisplay();
+      } else if (open && /^(toggle|pause|play|rewind|forward)$/.test(message.action)) {
+        playAction(message.action);
+      }
+    });
+
+    window.addEventListener('keydown', function (event) {
+      if (!open || event.isComposing || !parentOrigin) return;
+      var action = transportAction(event);
+      if (backKey(event) || redKey(event) || greenKey(event)) {
+        if (!event.repeat) postPlayback(window.parent, parentOrigin, redKey(event) ? 'catalogue' : 'back');
+      } else {
+        if (!action) return;
+        var repeatToggle = event.repeat && action !== 'rewind' && action !== 'forward';
+        if (!repeatToggle && !playAction(action)) return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+
+    document.addEventListener('DOMContentLoaded', syncDisplay);
+    if (parentOrigin) postPlayback(window.parent, parentOrigin, 'ready');
+  }
+
   function mountPlayerControls() {
     var toolbar = element('div', { class: 'films-tv-player', 'aria-label': 'Commandes du film' });
     var status = element('p', { class: 'films-tv-player__status', role: 'status', hidden: '' });
@@ -524,88 +666,82 @@
     var remote = remoteControls(toolbar, function () { return play; });
     remote.select(play);
 
-    function fullscreenElement() {
-      return document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement;
+    function showStatus(message) {
+      status.textContent = message;
+      status.hidden = false;
     }
 
-    function focusPlayer(player) {
-      var frame = player.querySelector('iframe.lecteur__film');
-      if (frame) frame.focus();
+    function connect() {
+      if (!viewing || !viewing.frame || !viewing.frame.contentWindow) return;
+      // The player can redirect to a different supported origin before replying.
+      postPlayback(viewing.frame.contentWindow, '*', 'connect');
     }
 
-    function leaveTheatre() {
-      if (viewing.overflow === null) return;
+    function sendAction(action) {
+      if (!viewing.frame || !viewing.origin) return false;
+      postPlayback(viewing.frame.contentWindow, viewing.origin, action);
+      return true;
+    }
+
+    function leavePlayer() {
+      sendAction('close');
+      if (viewing.frame) viewing.frame.removeEventListener('load', connect);
       viewing.player.classList.remove('films-tv__theatre');
       toolbar.classList.remove('films-tv-player--theatre');
-      catalogue.hidden = false;
       document.body.style.overflow = viewing.overflow;
-      viewing.overflow = null;
-    }
-
-    function showCommands() {
-      leaveTheatre();
       viewing = null;
+      status.hidden = true;
+      catalogue.hidden = false;
       play.textContent = 'Lecture en plein écran';
+
+      var full = document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement;
+      var exit = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen;
+      if (full && exit) {
+        var result = exit.call(document);
+        if (result && result.catch) result.catch(function () {});
+      }
       remote.select(play);
     }
 
-    function onFullscreenChange() {
-      if (!viewing) return;
-      if (fullscreenElement()) {
-        leaveTheatre();
-        focusPlayer(viewing.player);
-      } else if (viewing.overflow === null) {
-        showCommands();
-      }
-    }
-
     function togglePlayer() {
-      if (fullscreenElement()) {
-        var exit = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen;
-        if (exit) exit.call(document);
-        return;
-      }
-      if (viewing) { showCommands(); return; }
+      if (viewing) { leavePlayer(); return; }
       var player = document.querySelector('.lecteur');
-      if (!player) {
-        status.hidden = false;
-        status.textContent = 'Le lecteur est introuvable sur cette fiche.';
-        return;
-      }
+      if (!player) { showStatus('Le lecteur est introuvable sur cette fiche.'); return; }
+      var frame = player.querySelector('iframe.lecteur__film');
+      viewing = { player: player, frame: frame, overflow: document.body.style.overflow, origin: '' };
       status.hidden = true;
-      var session = { player: player, overflow: null };
-      viewing = session;
+      document.body.style.overflow = 'hidden';
+      player.classList.add('films-tv__theatre');
+      toolbar.classList.add('films-tv-player--theatre');
+      catalogue.hidden = true;
       play.textContent = 'Quitter le plein écran';
-      var trigger = player.querySelector('button.lecteur__jouer, a.lecteur__jouer[href]');
-      if (trigger && !player.classList.contains('joue')) trigger.click();
-
-      function expandVisually() {
-        if (viewing !== session || fullscreenElement()) return;
-        session.overflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        player.classList.add('films-tv__theatre');
-        toolbar.classList.add('films-tv-player--theatre');
-        catalogue.hidden = true;
-        focusPlayer(player);
-      }
-
-      var enter = player.requestFullscreen || player.webkitRequestFullscreen || player.webkitRequestFullScreen;
-      if (!enter) { expandVisually(); return; }
-      try {
-        var result = enter.call(player);
-        if (result && result.then) result.then(expandVisually, expandVisually);
-        else setTimeout(expandVisually, 600);
-      } catch (ignore) {
-        expandVisually();
+      if (frame) {
+        frame.addEventListener('load', connect);
+        connect();
+        frame.focus();
+      } else {
+        var trigger = player.querySelector('button.lecteur__jouer, a.lecteur__jouer[href]');
+        if (trigger && !player.classList.contains('joue')) trigger.click();
       }
     }
 
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    window.addEventListener('message', function (event) {
+      if (!viewing || !viewing.frame || event.source !== viewing.frame.contentWindow || !playerOrigin.test(event.origin)) return;
+      var message = event.data;
+      if (!message || message.type !== playbackMessage) return;
+      if (message.action === 'ready') {
+        viewing.origin = event.origin;
+        sendAction('open');
+      } else if (viewing.origin === event.origin) {
+        if (message.action === 'back') leavePlayer();
+        if (message.action === 'catalogue') goToCatalogue();
+      }
+    });
+
     window.addEventListener('blur', function () {
       setTimeout(function () {
         var active = document.activeElement;
-        if (!viewing && !fullscreenElement() && active && active.matches('.lecteur iframe.lecteur__film')) {
+        if (!viewing && active && active.matches('.lecteur iframe.lecteur__film')) {
           remote.select(remote.current());
         }
       }, 0);
@@ -622,12 +758,20 @@
         event.preventDefault();
         event.stopPropagation();
         if (event.repeat) return;
-        if (green || (back && (viewing || fullscreenElement()))) togglePlayer();
+        if (green || (back && viewing)) togglePlayer();
         else goToCatalogue();
         return;
       }
-      if (viewing || fullscreenElement()) {
-        if (viewing && viewing.overflow !== null && toolbar.contains(active)) remote.handle(event);
+      if (viewing) {
+        var action = transportAction(event);
+        if (!action) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat && action !== 'rewind' && action !== 'forward') return;
+        if (!sendAction(action)) {
+          if (viewing.frame) viewing.frame.focus();
+          else controlMedia(action, null, viewing.player.querySelector('video'), showStatus);
+        }
         return;
       }
 
@@ -657,7 +801,7 @@
 
     if (startupObserver) startupObserver.disconnect();
     document.removeEventListener('DOMContentLoaded', start);
-    if (window.__filmsTvLoaded) return;
+    if (window.__filmsTvLoaded || document.getElementById('films-tv-styles')) return;
     window.__filmsTvLoaded = true;
     base = '/' + path[1];
     featuredUrl = base + '/c/ivdid/29/0';
@@ -665,6 +809,11 @@
     mountStyles();
     if (path[2] === 'b') mountPlayerControls();
     else mountCatalogue();
+  }
+
+  if (window.parent !== window && playerOrigin.test(location.origin)) {
+    mountEmbeddedPlayer();
+    return;
   }
 
   if (document.readyState === 'loading') {
