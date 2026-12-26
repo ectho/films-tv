@@ -44,8 +44,9 @@
 .films-tv a.films-tv__card:focus,.films-tv a.films-tv__card.films-tv__selected{border-color:#ffcf79;background:#314055}
 .films-tv__pagination{margin:20px 0 8px}
 .films-tv-player{position:fixed;z-index:2147483605;bottom:20px;right:24px;padding:8px;border:1px solid #485565;border-radius:12px;background:#111720}
+.films-tv-player.films-tv-player--theatre{top:20px;bottom:auto}
 .films-tv-player__status{margin:0 5px 8px;font-size:16px;max-width:430px;color:#f7f5f0}
-.lecteur.films-tv__theatre{position:fixed!important;z-index:2147483599!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;max-width:none!important;max-height:none!important;background:#000!important}
+.lecteur.films-tv__theatre{position:fixed!important;z-index:2147483599!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;padding:0!important;margin:0!important;max-width:none!important;max-height:none!important;border-radius:0!important;background:#000!important}
 .lecteur.films-tv__theatre .lecteur__film,.lecteur:-webkit-full-screen .lecteur__film{width:100%!important;height:100%!important;top:0!important;left:0!important}
 .lecteur:fullscreen .lecteur__film{width:100%!important;height:100%!important;top:0!important;left:0!important}
 @media(max-width:850px){.films-tv__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.films-tv__heading{font-size:27px}}
@@ -513,42 +514,58 @@
   function mountPlayerControls() {
     var toolbar = element('div', { class: 'films-tv-player', 'aria-label': 'Commandes du film' });
     var status = element('p', { class: 'films-tv-player__status', role: 'status', hidden: '' });
-    var watching = null;
-    var overflow = '';
+    var viewing = null;
     function goToCatalogue() { location.replace(featuredUrl); }
     var catalogue = button('Retour au catalogue', goToCatalogue);
     var play = button('Lecture en plein écran', togglePlayer, { class: 'films-tv__primary' });
     var bar = append(element('div', { class: 'films-tv-player__actions' }), [catalogue, play]);
     append(toolbar, [status, bar]);
     document.body.appendChild(toolbar);
-    play.hidden = !document.querySelector('.lecteur');
-    var remote = remoteControls(toolbar, function () { return play.hidden ? catalogue : play; });
-    remote.select(remote.current());
+    var remote = remoteControls(toolbar, function () { return play; });
+    remote.select(play);
+
+    function fullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement;
+    }
+
+    function focusPlayer(player) {
+      var frame = player.querySelector('iframe.lecteur__film');
+      if (frame) frame.focus();
+    }
 
     function leaveTheatre() {
-      watching.classList.remove('films-tv__theatre');
-      document.body.style.overflow = overflow;
-      watching = null;
+      if (viewing.overflow === null) return;
+      viewing.player.classList.remove('films-tv__theatre');
+      toolbar.classList.remove('films-tv-player--theatre');
+      catalogue.hidden = false;
+      document.body.style.overflow = viewing.overflow;
+      viewing.overflow = null;
+    }
+
+    function showCommands() {
+      leaveTheatre();
+      viewing = null;
       play.textContent = 'Lecture en plein écran';
       remote.select(play);
     }
 
-    function expandVisually(player) {
-      overflow = document.body.style.overflow;
-      watching = player;
-      document.body.style.overflow = 'hidden';
-      player.classList.add('films-tv__theatre');
-      play.textContent = 'Quitter le plein écran';
+    function onFullscreenChange() {
+      if (!viewing) return;
+      if (fullscreenElement()) {
+        leaveTheatre();
+        focusPlayer(viewing.player);
+      } else if (viewing.overflow === null) {
+        showCommands();
+      }
     }
 
     function togglePlayer() {
-      if (watching) { leaveTheatre(); return; }
-      var full = document.fullscreenElement || document.webkitFullscreenElement;
-      if (full) {
-        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (fullscreenElement()) {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen;
         if (exit) exit.call(document);
         return;
       }
+      if (viewing) { showCommands(); return; }
       var player = document.querySelector('.lecteur');
       if (!player) {
         status.hidden = false;
@@ -556,30 +573,72 @@
         return;
       }
       status.hidden = true;
-      var trigger = player.querySelector('.lecteur__jouer');
+      var session = { player: player, overflow: null };
+      viewing = session;
+      play.textContent = 'Quitter le plein écran';
+      var trigger = player.querySelector('button.lecteur__jouer, a.lecteur__jouer[href]');
       if (trigger && !player.classList.contains('joue')) trigger.click();
+
+      function expandVisually() {
+        if (viewing !== session || fullscreenElement()) return;
+        session.overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        player.classList.add('films-tv__theatre');
+        toolbar.classList.add('films-tv-player--theatre');
+        catalogue.hidden = true;
+        focusPlayer(player);
+      }
+
       var enter = player.requestFullscreen || player.webkitRequestFullscreen || player.webkitRequestFullScreen;
-      if (!enter) { expandVisually(player); return; }
-      if (enter === player.requestFullscreen) {
-        try {
-          var nativeResult = enter.call(player);
-          if (nativeResult && nativeResult.catch) nativeResult.catch(function () { if (!watching) expandVisually(player); });
-        } catch (ignore) { expandVisually(player); }
-      } else {
-        try {
-          enter.call(player);
-          setTimeout(function () {
-            if (!document.webkitFullscreenElement && !document.fullscreenElement && !watching) expandVisually(player);
-          }, 600);
-        } catch (ignore) { expandVisually(player); }
+      if (!enter) { expandVisually(); return; }
+      try {
+        var result = enter.call(player);
+        if (result && result.then) result.then(expandVisually, expandVisually);
+        else setTimeout(expandVisually, 600);
+      } catch (ignore) {
+        expandVisually();
       }
     }
 
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    window.addEventListener('blur', function () {
+      setTimeout(function () {
+        var active = document.activeElement;
+        if (!viewing && !fullscreenElement() && active && active.matches('.lecteur iframe.lecteur__film')) {
+          remote.select(remote.current());
+        }
+      }, 0);
+    });
+
     window.addEventListener('keydown', function (event) {
-      if (redKey(event)) { event.preventDefault(); event.stopPropagation(); goToCatalogue(); return; }
-      if (greenKey(event) && !play.hidden) { event.preventDefault(); event.stopPropagation(); togglePlayer(); return; }
-      if (backKey(event) && watching) { event.preventDefault(); event.stopPropagation(); leaveTheatre(); return; }
-      if (toolbar.contains(document.activeElement) || document.activeElement === document.body) remote.handle(event);
+      if (event.isComposing) return;
+      var active = document.activeElement;
+      if (active && (active.isContentEditable || active.matches('input,textarea,select'))) return;
+
+      var back = backKey(event);
+      var green = greenKey(event);
+      if (back || green || redKey(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (green || (back && (viewing || fullscreenElement()))) togglePlayer();
+        else goToCatalogue();
+        return;
+      }
+      if (viewing || fullscreenElement()) {
+        if (viewing && viewing.overflow !== null && toolbar.contains(active)) remote.handle(event);
+        return;
+      }
+
+      var direction = arrowName(event);
+      if (direction === 'ArrowUp' || direction === 'ArrowDown') {
+        event.preventDefault();
+        event.stopPropagation();
+        window.scrollBy(0, Math.round(window.innerHeight * (direction === 'ArrowDown' ? 0.55 : -0.55)));
+        return;
+      }
+      remote.handle(event);
     }, true);
   }
 
