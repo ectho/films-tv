@@ -606,7 +606,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     });
     var switcher = append(box('ftv-return'), [reopen]);
     switcher.hidden = true;
-    append(header, [brand(), append(nav, tabs), box('ftv-version', '2.0')]);
+    append(header, [brand(), append(nav, tabs), box('ftv-version', '2.0.1')]);
 
     var eyebrow = box('ftv-kicker');
     var title = box('ftv-main-title', '', 'h1');
@@ -1185,23 +1185,30 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     var target = resume && validTimes(resume.position, resume.duration) ? resume.position : 0;
     var attempts = 0, lastTry = 0, lastSeek = 0;
 
+    var opening = Date.now(), lastStart = 0, startCount = 0, playId = 0;
+    var pausedByUser = false, needsInput = false, hintShown = false, waiting = false;
+
     function snapshot() {
+      // JW owns its internal <video>, which can still be empty while idle.
+      // Its play() command must work even before the timeline is available.
       if (typeof window.jwplayer === 'function') {
         try {
           var jw = window.jwplayer('player');
           var state = jw.getState();
-          if (state && typeof jw.play === 'function' && typeof jw.seek === 'function') {
-            var d = jw.getDuration(), t = jw.getPosition();
-            if (validTimes(t, d) || !container.querySelector('video')) {
-              return { api:jw, state:state, position:t, duration:d, seek:function (n) { jw.seek(n); } };
-            }
+          if (state && typeof jw.play === 'function') {
+            var d = NaN, t = NaN;
+            try { d = jw.getDuration(); } catch (ignore) {}
+            try { t = jw.getPosition(); } catch (ignore) {}
+            return { api:jw, jw:true, state:state, position:t, duration:d,
+              seek:typeof jw.seek === 'function' ? function (n) { jw.seek(n); } : null };
           }
         } catch (ignore) {}
       }
       var v = container.querySelector('#player video') || container.querySelector('video');
-      if (!v) return null;
+      if (!v || (!v.readyState && !v.hasAttribute('src') && !v.querySelector('source') && !v.srcObject)) return null;
+      if (!v.readyState && v.closest('.jwplayer,.jw-media')) return null;
       return {
-        api:v, state:v.ended ? 'complete' : v.paused ? 'paused' : 'playing',
+        api:v, state:v.error ? 'error' : v.ended ? 'complete' : v.paused ? 'paused' : v.readyState < 2 ? 'buffering' : 'playing',
         position:v.currentTime, duration:v.duration, seeking:v.seeking,
         seek:function (n) { v.currentTime = n; }
       };
@@ -1213,24 +1220,71 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       fill.style.width = (ok ? Math.min(100, 100 * s.position / s.duration) : 0) + '%';
     }
 
-    function show(message) {
+    function show(message, delay) {
       if (closed) return;
       clearTimeout(hideTimer);
+      waiting = false;
       caption.textContent = message;
       draw(snapshot());
       hud.hidden = false;
-      hideTimer = setTimeout(function () { hud.hidden = true; }, 2450);
+      hideTimer = setTimeout(function () { hud.hidden = true; }, delay || 2450);
     }
 
-    function play(s) {
-      var result = s.api.play();
-      if (result && result.catch) result.catch(function () { show('Appuie sur OK pour lancer la lecture'); });
+    function showWaiting(message) {
+      show(message, 6000);
+      waiting = true;
+    }
+
+    function play(s, manual) {
+      var id = ++playId;
+      pausedByUser = needsInput = false;
+      startCount++;
+      lastStart = Date.now();
+      function rejected() {
+        if (closed || id !== playId || pausedByUser) return;
+        needsInput = true;
+        showWaiting('Appuie sur OK pour lancer la lecture');
+      }
+      try {
+        // Only a deliberate retry after a long, stalled start may reset the player.
+        if (manual && !started && lastStart - opening >= 8000) {
+          if (s.jw && s.state === 'buffering' && typeof s.api.stop === 'function') s.api.stop();
+          if (!s.jw && s.state === 'error') s.api.load();
+          hintShown = false;
+          opening = lastStart;
+        }
+        var result = s.api.play();
+        if (result && typeof result.then === 'function') result.then(function () {}, rejected);
+        if (manual) showWaiting('Démarrage…');
+      } catch (ignore) { rejected(); }
+    }
+
+    function checkStart(s) {
+      if (s && s.state === 'playing') {
+        started = true;
+        if (waiting) {
+          clearTimeout(hideTimer);
+          hud.hidden = true;
+          waiting = false;
+        }
+        return;
+      }
+      if (started || pausedByUser) return;
+      var elapsed = Date.now() - opening;
+      var idle = s && (s.state === 'paused' || s.state === 'idle');
+      if (idle && !needsInput && startCount < 2 && Date.now() - lastStart >= 1800) play(s, false);
+      if (!hintShown && elapsed >= 8000) {
+        hintShown = true;
+        if (!s) showWaiting('Lecteur non prêt · Retour pour revenir à la fiche');
+        else if (s.state === 'error') showWaiting('Erreur du lecteur · OK pour réessayer · Retour pour quitter');
+        else showWaiting('Chargement en attente · OK pour réessayer · Retour pour quitter');
+      }
     }
 
     function flush(force) {
       if (closed) return;
       var s = snapshot();
-      if (!s || (s.seeking && !force) || !validTimes(s.position, s.duration) || target) return;
+      if (!started || !s || (s.seeking && !force) || !validTimes(s.position, s.duration) || target) return;
       if (force || Math.abs(s.position - lastSaved) >= 5 || s.state !== lastState) {
         save({ position:s.position, duration:s.duration, ended:s.state === 'complete' });
         lastSaved = s.position;
@@ -1240,21 +1294,20 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
 
     function tick() {
       var s = snapshot();
-      if (closed || !s) return;
-      if (!started && s.state !== 'error') {
-        started = true;
-        if (s.state === 'paused' || s.state === 'idle') {
-          try { play(s); } catch (ignore) { show('Appuie sur OK pour lancer la lecture'); }
-        }
-      }
+      if (closed) return;
+      checkStart(s);
+      if (!s) return;
       if (!hud.hidden) draw(s);
+      // A seek during initial buffering can leave the TV on a black screen.
+      if (!started || s.state !== 'playing') { flush(false); return; }
+      if (target && s.position <= 0) return;
       if (resume && resume.restart && validTimes(s.position, s.duration) && !s.seeking) {
         try {
-          if (s.position > 2) s.seek(0);
+          if (s.position > 2 && s.seek) s.seek(0);
           resume.restart = false;
         } catch (ignore) {}
       }
-      if (target && validTimes(s.position, s.duration) && !s.seeking) {
+      if (target && s.seek && validTimes(s.position, s.duration) && !s.seeking) {
         if (Math.abs(s.duration - resume.duration) > Math.max(5, resume.duration * 0.02) || target >= s.duration) {
           // A trailer or a different cut must not consume the saved timestamp.
           return;
@@ -1279,12 +1332,13 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     function command(action, repeated) {
       var s = snapshot();
       if (!s || closed) return false;
-      var playing = s.state === 'playing' || s.state === 'buffering';
+      var playing = s.state === 'playing';
+      if (playing) started = true;
       try {
         if (action === 'info') {
-          show(playing ? 'Lecture' : 'Pause');
+          show(playing ? 'Lecture' : s.state === 'paused' ? 'Pause' : 'Chargement…');
         } else if (action === 'rewind' || action === 'forward') {
-          if (!validTimes(s.position, s.duration)) { show('Lecture en préparation'); return true; }
+          if (!started || !s.seek || !validTimes(s.position, s.duration)) { show('Lecture en préparation'); return true; }
           if (repeated && Date.now() - lastSeek < 190) return true;
           lastSeek = Date.now();
           target = 0;
@@ -1292,11 +1346,13 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
           s.seek(Math.max(0, Math.min(s.duration - 0.2, s.position + seconds)));
           show((seconds < 0 ? '−' : '+') + Math.abs(seconds) + ' s');
         } else {
-          started = true;
           var pause = action === 'pause' || (action === 'toggle' && playing);
-          if (pause) s.api.pause();
-          else play(s);
-          show(pause ? 'Pause' : 'Lecture');
+          if (pause) {
+            playId++;
+            pausedByUser = true;
+            s.api.pause();
+            show('Pause');
+          } else play(s, true);
         }
         flush(true);
         return true;

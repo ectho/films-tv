@@ -23,9 +23,28 @@ const detail = '<div class="fh"><div class="lecteur"><iframe class="lecteur__fil
   '<script>document.querySelectorAll("[data-episode]").forEach(b=>b.onclick=()=>{' +
   'document.querySelector("[data-episode][aria-current]").removeAttribute("aria-current");b.setAttribute("aria-current","true");' +
   'const old=document.querySelector("iframe"),n=old.cloneNode(false);n.src="https://video.test/"+b.dataset.episode;old.replaceWith(n)});</script>';
-const embedded = '<div id="player"></div><script>window.t=0;window.mode="paused";' +
-  'window.jwplayer=()=>({getDuration:()=>3600,getPosition:()=>t,getState:()=>mode,' +
-  'play:()=>mode="playing",pause:()=>mode="paused",seek:n=>t=n});</script>';
+// The video element is present before JW has loaded any metadata.
+// Only a play request to the controller can start the virtual clock.
+const embedded = `<div id="player"><video></video></div><script>
+  window.t=0;
+  window.mode="idle";
+  window.rawPlays=0;
+  window.earlySeek=false;
+  window.plays=0;
+  document.querySelector("video").play=()=>{ rawPlays++; };
+  window.jwplayer=()=>({
+    getDuration:()=>mode==="idle" ? 0 : 3600,
+    getPosition:()=>t,
+    getState:()=>mode,
+    play:()=>{
+      plays++;
+      mode="playing";
+      setTimeout(()=>{if(mode==="playing" && t===0) t=0.1;}, 350);
+    },
+    pause:()=>mode="paused",
+    seek:n=>{ if(n===20 && t===0) earlySeek=true; t=n; }
+  });
+</script>`;
 
 async function test() {
   const browser = await chromium.launch({
@@ -101,10 +120,16 @@ async function test() {
     await key('Enter','ArrowDown','Enter');
     let player = await inPlayer();
     assert.equal(player.url(),'https://video.test/2');
+    assert.equal(await player.evaluate(() => window.rawPlays),0);
+    await player.evaluate(() => {window.mode = 'buffering';});
+    await samsung(13, player);
+    assert.deepEqual(await player.evaluate(() => [window.mode,window.plays]),['playing',2]);
     await samsung(39, player);
     await samsung(417, player);
     await samsung(10252, player);
-    assert.deepEqual(await player.evaluate(() => [window.mode,window.t]),['paused',20]);
+    const paused = await player.evaluate(() => [window.mode,window.t]);
+    assert.equal(paused[0],'paused');
+    assert.ok(paused[1]>=20 && paused[1]<21);
     await samsung(10009,player);
     await onDetail();
     assert.match(await page.locator('.ftv-play').innerText(),/Ép. 2.*00:20/);
@@ -112,6 +137,7 @@ async function test() {
     player = await inPlayer();
     assert.equal(player.url(),'https://video.test/2');
     await player.waitForFunction(() => window.t===20);
+    assert.equal(await player.evaluate(() => window.earlySeek),false);
     await samsung(403,player);
     await page.waitForURL(url);
     await focused(220);
@@ -138,7 +164,7 @@ async function test() {
     await samsung(10009);
     await onDetail();
     assert.deepEqual(errors,[]);
-    console.log('OK • 221 titres, affiches, sélection, genres, recherche, épisodes, commandes, reprise et retour');
+    console.log('OK • 221 titres, affiches, sélection, genres, recherche, démarrage sans durée, épisodes, commandes, reprise et retour');
   } finally { await browser.close(); }
 }
 

@@ -6,7 +6,7 @@ Module TizenBrew en français conçu pour les télécommandes Samsung. Cette ver
 
 1. Dans **TizenBrew**, ouvre **Module Manager** puis **Add GitHub Module**.
 2. Saisis `ectho/films-tv@salon` et valide. Laisse la première version en place.
-3. Ferme complètement TizenBrew, puis rouvre-le et sélectionne **Films TV 2**. Le repère **2.0** apparaît en haut à droite du catalogue.
+3. Ferme complètement TizenBrew, puis rouvre-le et sélectionne **Films TV 2.0.1**. Le repère **2.0.1** apparaît en haut à droite du catalogue.
 
 Pour retrouver la version précédente, lance l'ancienne vignette **Films TV**. La version d'origine est aussi disponible avec `ectho/films-tv@ec11559`.
 
@@ -31,7 +31,7 @@ Pour retrouver la version précédente, lance l'ancienne vignette **Films TV**. 
 | Rouge | Revient directement au catalogue |
 | Vert | Lance ou quitte le lecteur |
 
-La lecture occupe toute la surface disponible en conservant les proportions de la vidéo. Si le lecteur demande une action pour démarrer, appuie sur **OK**.
+La lecture occupe toute la surface disponible en conservant les proportions de la vidéo. Si le lecteur demande une action pour démarrer, appuie sur **OK**. Si la roue tourne toujours au bout de 8 secondes et que le message « Chargement en attente » apparaît, **OK** relance la demande. **Retour** reste disponible pendant le chargement.
 
 ## Reprise et affiches
 
@@ -43,4 +43,4 @@ Le module limite les images actives aux rangées proches de l’écran. Il rées
 
 ## Vérification pour les développeurs
 
-Avec Node.js et Playwright installés, exécuter `npx playwright install chromium` puis `node tests/tv.cjs`. La variable facultative `CHROMIUM` indique le chemin d'un navigateur déjà installé. Le test utilise 221 entrées fictives et un lecteur simulé, sans accès au site. Il couvre la pagination, les erreurs, les touches, les épisodes, la reprise et le retour. Le comportement sur le matériel Samsung reste à confirmer.
+Avec Node.js et Playwright installés, exécuter `npx playwright install chromium` puis `node tests/tv.cjs`. La variable facultative `CHROMIUM` indique le chemin d'un navigateur déjà installé. Le test utilise 221 entrées fictives et un lecteur simulé, sans accès au site. Il couvre la pagination, les erreurs, les touches, les épisodes, le démarrage avant réception de la durée, la reprise après démarrage et le retour. Le comportement sur le matériel Samsung reste à confirmer.
