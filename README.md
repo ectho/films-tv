@@ -1,21 +1,46 @@
-# Films TV
+# Films TV 2
 
-Module TizenBrew adapté à la Samsung Q60R (Tizen 5). Il ouvre la rubrique **À l’affiche** d’IVdid en grandes vignettes, utilise la recherche du site et ouvre la fiche choisie avec la télécommande. Le catalogue est chargé au fur et à mesure avec **Afficher plus**.
+Module TizenBrew en français conçu pour les télécommandes Samsung. Cette version vise notamment le téléviseur Q60R sous Tizen 5. Elle adapte le catalogue et le lecteur déjà présents sur le site.
 
-## Installation dans TizenBrew
+## Installer la version 2
 
-1. Décompresse l’archive sur le PC.
-2. Crée un dépôt **public** nommé `films-tv` sur [GitHub](https://github.com/new). Ajoute `package.json` et `tv.js` à la **racine** du dépôt, sur la branche `main`. Tu peux aussi ajouter ce guide. Un dépôt sans fichier peut utiliser le lien **uploading an existing file** pour son premier envoi.
-3. Sur la télé, ouvre **TizenBrew**, à l’écran où tu vois la vignette **TizenTube**.
-4. Ouvre **Module Manager → Add GitHub Module**. Saisis `ectho/films-tv@main` en mettant ton vrai pseudo GitHub, puis valide.
-5. Ferme et rouvre TizenBrew. Ouvre la vignette **Films TV**.
+1. Dans **TizenBrew**, ouvre **Module Manager** puis **Add GitHub Module**.
+2. Saisis `ectho/films-tv@salon` et valide. Laisse la première version en place.
+3. Ferme complètement TizenBrew, puis rouvre-le et sélectionne **Films TV 2**. Le repère **2.0** apparaît en haut à droite du catalogue.
 
-## Utilisation
+Pour retrouver la version précédente, lance l'ancienne vignette **Films TV**. La version d'origine est aussi disponible avec `ectho/films-tv@ec11559`.
 
-- Les flèches déplacent la sélection. **OK** ouvre la fiche du film.
-- Dans **Titre du film**, saisis ta recherche avec le clavier de la télé, puis valide **Rechercher**.
-- Sur la fiche, choisis **Lecture en plein écran**. Cette commande ouvre le lecteur déjà présent sur la fiche. Si la télé propose son propre bouton de lecture dans le lecteur, valide-le à la télécommande.
-- **Retour au catalogue** reprend la liste et les derniers résultats affichés. La touche rouge revient aussi au catalogue. Sur une fiche, la touche verte ouvre le lecteur en plein écran.
-- **Ouvrir le site** redonne accès à la page d’origine. La touche rouge rouvre la grille.
+## Parcourir le catalogue
 
-Le module utilise l’adresse IVdid du `package.json` et le catalogue affiché par le site. Si l’adresse d’IVdid change, il faudra adapter l’adresse de départ et, si nécessaire, les sélecteurs du catalogue. La lecture dépend du lecteur de la fiche et de sa compatibilité avec la télé.
+- À l’accueil, utilise **gauche et droite** pour parcourir une rangée et **haut et bas** pour en changer. Depuis la première rangée, **haut** ouvre la barre de navigation.
+- Choisis **À l’affiche** pour voir toute la grille. Les pages suivantes se chargent pendant la descente. En cas de coupure, sélectionne **Réessayer**.
+- Dans **Genres**, choisis une catégorie avec les flèches et valide avec **OK**. **Retour** ramène au choix du genre.
+- Dans **Recherche**, saisis le titre au clavier de la télé et valide. **Site** affiche la page d’origine. La touche rouge ou le bouton de retour à Films TV réaffiche le catalogue.
+- Ouvre une fiche avec **OK**. Les flèches haut et bas font défiler un résumé long. Pour une série, ouvre **Épisodes**, choisis le numéro et valide.
+
+## Pendant la lecture
+
+| Touche | Effet |
+| --- | --- |
+| OK ou Lecture / Pause | Met en pause ou relance |
+| Gauche ou droite | Recule ou avance de 10 secondes |
+| Appui maintenu | Saute par pas de 30 secondes si la télé répète les événements |
+| Haut ou bas | Affiche brièvement le temps et la progression |
+| Retour ou Stop | Quitte la vidéo et recharge la fiche pour libérer le lecteur |
+| Retour depuis la fiche | Revient à la sélection dans le catalogue |
+| Rouge | Revient directement au catalogue |
+| Vert | Lance ou quitte le lecteur |
+
+La lecture occupe toute la surface disponible en conservant les proportions de la vidéo. Si le lecteur demande une action pour démarrer, appuie sur **OK**.
+
+## Reprise et affiches
+
+La position est mémorisée à partir de 5 secondes, environ toutes les 5 secondes et lors d'une pause ou d'un retour. Choisis **Reprendre** ou **Du début**. Chaque épisode a sa propre position. Les titres terminés disparaissent de la rangée de reprise.
+
+Les 60 dernières positions sont stockées dans le navigateur de la TV, sur le domaine du site. Les autres personnes qui utilisent ce profil peuvent les voir. Effacer les données du site supprime les positions. La reprise dépend du stockage local, de la durée fournie par le lecteur et de sa capacité à se déplacer dans la vidéo.
+
+Le module limite les images actives aux rangées proches de l’écran. Il réessaie certaines tailles et peut vérifier les métadonnées de la page ou de la fiche. Si aucune affiche n’est accessible, le titre reste lisible sur une vignette colorée.
+
+## Vérification pour les développeurs
+
+Avec Node.js et Playwright installés, exécuter `npx playwright install chromium` puis `node tests/tv.cjs`. La variable facultative `CHROMIUM` indique le chemin d'un navigateur déjà installé. Le test utilise 221 entrées fictives et un lecteur simulé, sans accès au site. Il couvre la pagination, les erreurs, les touches, les épisodes, la reprise et le retour. Le comportement sur le matériel Samsung reste à confirmer.
