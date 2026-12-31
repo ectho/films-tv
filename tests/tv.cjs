@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const mod = fs.readFileSync(path.join(__dirname, '..', 'tv.js'), 'utf8');
 const config = require('../package.json');
-const url = config.websiteURL;
+const launcher = fs.readFileSync(path.join(__dirname, '..', 'start.html'), 'utf8');
+const url = 'https://ivdid.com/2alhobzy6/c/ivdid/29/0';
 const base = url.split('/c/')[0];
 const entries = Array.from({length:221}, (_, i) => ({
   title:'Titre ' + i + ' (2026)', id:1000 + i, poster:'/affiche' + i + '.jpg',
@@ -60,6 +61,7 @@ async function test() {
     await page.route('**/*', async route => {
       const u = new URL(route.request().url());
       const html = body => route.fulfill({ contentType:'text/html; charset=utf-8', body:'<!doctype html>' + body });
+      if (u.href === config.websiteURL) return route.fulfill({ contentType:'text/html; charset=utf-8', body:launcher });
       if (u.hostname === 'video.test') return html(waiting ? '<p>Chargement</p>' : embedded);
       if (u.hostname === 'image.tmdb.org') {
         if (u.pathname.endsWith('/w342/affiche160.jpg')) return route.fulfill({status:404,body:''});
@@ -95,15 +97,20 @@ async function test() {
       assert.equal((await page.locator('.lecteur__film').boundingBox()).height, 720);
       return f;
     };
-    await page.goto(url);
+    await page.goto(config.websiteURL, {waitUntil:'commit'});
+    await page.waitForURL(url);
     await focused(0);
+    await page.evaluate(() => localStorage.setItem('films-tv-progression-v2','[]'));
     await samsung(39);
     await focused(1);
     await page.evaluate(() => document.activeElement.blur());
     await samsung(37);
     await focused(0);
     await key('ArrowUp','ArrowRight','Enter');
-    for (let i=5; i<=220; i+=5) {
+    await page.waitForSelector('.ftv-grid a.films-tv__selected');
+    await key('ArrowRight','ArrowRight','ArrowRight','ArrowRight');
+    await focused(4);
+    for (let i=10; i<=220; i+=6) {
       await samsung(40);
       await focused(i);
       if (i===160) {
@@ -133,6 +140,8 @@ async function test() {
     await samsung(10009,player);
     await onDetail();
     assert.match(await page.locator('.ftv-play').innerText(),/Ép. 2.*00:20/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('films-tv-progression-v2')), '[]');
+    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('films-tv-progression-t4')).length));
     await key('Enter');
     player = await inPlayer();
     assert.equal(player.url(),'https://video.test/2');
@@ -164,7 +173,7 @@ async function test() {
     await samsung(10009);
     await onDetail();
     assert.deepEqual(errors,[]);
-    console.log('OK • 221 titres, affiches, sélection, genres, recherche, démarrage sans durée, épisodes, commandes, reprise et retour');
+    console.log('OK • démarrage T4, 221 titres, affiches, sélection, genres, recherche, démarrage sans durée, épisodes, commandes, reprise et retour');
   } finally { await browser.close(); }
 }
 

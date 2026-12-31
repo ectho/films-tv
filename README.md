@@ -1,20 +1,26 @@
-# Films TV 2
+# Films TV T4 · 2.0.2
 
-Module TizenBrew en français conçu pour les télécommandes Samsung. Cette version vise notamment le téléviseur Q60R sous Tizen 5. Elle adapte le catalogue et le lecteur déjà présents sur le site.
+Module TizenBrew en français pour les télécommandes Samsung, destiné aux TV Tizen 4 de 2018. Il adapte le catalogue et le lecteur déjà présents sur le site.
 
-## Installer la version 2
+## Installer et mettre à jour
 
-1. Dans **TizenBrew**, ouvre **Module Manager** puis **Add GitHub Module**.
-2. Saisis `ectho/films-tv@salon` et valide. Laisse la première version en place.
-3. Ferme complètement TizenBrew, puis rouvre-le et sélectionne **Films TV 2.0.1**. Le repère **2.0.1** apparaît en haut à droite du catalogue.
+1. Sur la TV Tizen 4, ouvre **TizenBrew → Gestionnaire de modules → Ajouter un paquet GitHub**.
+2. Saisis `ectho/films-tv@tizen4` puis valide. Tu peux conserver la vignette précédente.
+3. Choisis **Films TV T4**. Le repère **T4 · 2.0.2** s’affiche en haut à droite du catalogue. Si la vignette manque, quitte complètement TizenBrew et rouvre-le.
 
-Pour retrouver la version précédente, lance l'ancienne vignette **Films TV**. La version d'origine est aussi disponible avec `ectho/films-tv@ec11559`.
+Cette adresse suit la branche `tizen4`. Une nouvelle publication sur cette branche devient disponible lorsque le service TizenBrew recharge le module après actualisation du cache de distribution. Cela peut prendre plusieurs heures. Si la version affichée est ancienne, redémarre complètement la TV. Il est inutile de ressaisir le nom du paquet.
+
+La branche `salon` et la version fixe `ectho/films-tv@a32ad95` restent indépendantes. Pour revenir à la version 2.0.1, ouvre sa vignette. T4 peut lire les positions de lecture déjà présentes sur cette TV et enregistre ses propres positions séparément.
+
+## Démarrage
+
+TizenBrew sert un petit écran de démarrage sur la TV. Celui-ci attend que le module soit prêt avant d’ouvrir le catalogue. Si le premier chargement du module échoue, l’écran tente une seule relance automatique puis propose **OK · Réessayer**. Les pages qui chargent leurs titres tardivement sont surveillées pendant une durée limitée. Si le site nécessite une intervention, la page d’origine reste accessible.
 
 ## Parcourir le catalogue
 
 - À l’accueil, utilise **gauche et droite** pour parcourir une rangée et **haut et bas** pour en changer. Depuis la première rangée, **haut** ouvre la barre de navigation.
-- Choisis **À l’affiche** pour voir toute la grille. Les pages suivantes se chargent pendant la descente. En cas de coupure, sélectionne **Réessayer**.
-- Dans **Genres**, choisis une catégorie avec les flèches et valide avec **OK**. **Retour** ramène au choix du genre.
+- Choisis **À l’affiche** pour parcourir les films par rangées de six. Les pages suivantes se chargent pendant la descente. En cas de coupure, sélectionne **Réessayer**.
+- Dans **Genres**, choisis une des douze catégories réparties sur trois rangées avec les flèches et valide avec **OK**. **Retour** ramène au choix du genre.
 - Dans **Recherche**, saisis le titre au clavier de la télé et valide. **Site** affiche la page d’origine. La touche rouge ou le bouton de retour à Films TV réaffiche le catalogue.
 - Ouvre une fiche avec **OK**. Les flèches haut et bas font défiler un résumé long. Pour une série, ouvre **Épisodes**, choisis le numéro et valide.
 
@@ -43,4 +49,9 @@ Le module limite les images actives aux rangées proches de l’écran. Il rées
 
 ## Vérification pour les développeurs
 
-Avec Node.js et Playwright installés, exécuter `npx playwright install chromium` puis `node tests/tv.cjs`. La variable facultative `CHROMIUM` indique le chemin d'un navigateur déjà installé. Le test utilise 221 entrées fictives et un lecteur simulé, sans accès au site. Il couvre la pagination, les erreurs, les touches, les épisodes, le démarrage avant réception de la durée, la reprise après démarrage et le retour. Le comportement sur le matériel Samsung reste à confirmer.
+Avec Node.js et Playwright récents, exécuter `npx playwright install chromium` puis les deux commandes suivantes. La variable facultative `CHROMIUM` indique le chemin d’un navigateur déjà installé.
+
+- `node tests/tizen4.cjs` vérifie le premier démarrage, les arrivées tardives, la récupération après une panne, les dimensions en 720p et 1080p, les 12 filtres et le changement de page au milieu d’une rangée.
+- `node tests/tv.cjs` parcourt 221 titres fictifs et contrôle les affiches, la recherche, les épisodes, le démarrage du lecteur, la pause, la reprise et la séparation des positions de lecture.
+
+Ces tests utilisent Chromium et des données locales. La validation finale se fait sur la TV.

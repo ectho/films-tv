@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Films TV T4</title>
+  <style>
+    html,body{height:100%;margin:0;background:#0b0e15;color:#f6f7fa;font:1.55vw/1.35 Arial,sans-serif}
+    body{display:flex;align-items:center;justify-content:center;text-align:center}
+    h1{font-size:4vw;margin:0;letter-spacing:-.19vw}
+    h1:before{content:"";display:inline-block;border-top:1.45vw solid transparent;border-bottom:1.45vw solid transparent;border-left:2.1vw solid #ffcf74;margin-right:1vw}
+    span{color:#ffcf74}p{color:#bec2cc;margin:1.25vw auto}
+    button{border:0;border-radius:.65vw;padding:.9vw 2vw;font:700 1.5vw Arial,sans-serif;color:#13151d;background:#ffcf74}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Films <span>TV</span></h1>
+    <p id="status" role="status">Ouverture du catalogue…</p>
+    <button id="retry" hidden>OK · Réessayer</button>
+  </main>
+  <script>
+    // The resident TizenBrew service supplies tv.js. If the first document
+    // missed its launch event, create just one fresh document automatically.
+    (function () {
+      var status = document.getElementById('status');
+      var retry = document.getElementById('retry');
+      var second = location.search === '?retry=1';
+      function restart() { location.replace(location.pathname); }
+      retry.onclick = restart;
+      window.addEventListener('keydown', function (e) {
+        if (retry.hidden || e.repeat || (e.keyCode !== 13 && e.key !== 'Enter')) return;
+        e.preventDefault();
+        restart();
+      });
+      if (second) status.textContent = 'Démarrage de Films TV…';
+      setTimeout(function () {
+        if (!window.__filmsTvStarting && !second) { location.replace(location.pathname + '?retry=1'); return; }
+        status.textContent = 'Films TV ne répond pas. Vérifie la connexion de la télé.';
+        retry.hidden = false;
+        retry.focus();
+      }, second ? 10000 : 6000);
+    }());
+  </script>
+</body>
+</html>

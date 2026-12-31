@@ -1,16 +1,24 @@
 (function () {
   'use strict';
 
-  if (window.__filmsTvLoaded) return;
+  if (window.__filmsTvLoaded || window.__filmsTvStarting) return;
+
+  // TizenBrew caches this module before evaluating it. Open the catalogue
+  // only once that has happened, even on a cold start with a slow CDN.
+  if (window.top === window && location.origin === 'http://127.0.0.1:8081' &&
+      /^\/module\/gh%2fectho%2ffilms-tv(?:%40|@)tizen4\/start\.html$/i.test(location.pathname)) {
+    window.__filmsTvStarting = true;
+    location.replace('https://ivdid.com/2alhobzy6/c/ivdid/29/0');
+    return;
+  }
 
   var path;
   var base;
   var featuredUrl;
   var homeUrl;
-  var startupObserver;
   var batch = 20;
-  var storageKey = 'films-tv-retour-v2';
-  var playbackExitKey = 'films-tv-sortie-lecteur';
+  var storageKey = 'films-tv-retour-t4';
+  var playbackExitKey = 'films-tv-sortie-lecteur-t4';
   var playbackMessage = 'films-tv-playback';
   var catalogueOrigin = /^https:\/\/(www\.)?ivdid\.com$/i;
   var genres = [
@@ -29,7 +37,7 @@
   ];
 
 
-  var progressKey = 'films-tv-progression-v2';
+  var progressKey = 'films-tv-progression-t4';
   var colors = ['#753632','#31586a','#595186','#7d542a','#226057','#455174'];
   var controlsCss = `
 .lecteur.films-tv__theatre video,html.films-tv-embed body>video,html.films-tv-embed .jwplayer:not(#player){position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;object-fit:contain!important}
@@ -102,12 +110,18 @@
 .ftv-library .ftv-heading,.ftv-picker .ftv-heading{font-size:2.34vw}
 .ftv-scroll{flex:auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:1vw 4.5vw 3vw;position:relative;scroll-behavior:auto}
 .ftv-scroll::-webkit-scrollbar,.ftv-detail ::-webkit-scrollbar{display:none}
-.ftv-grid,.ftv-genres{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-gap:2vw 1.6vw}
-.ftv-grid .ftv-name{font-size:1.39vw}
-.ftv-grid .ftv-year{font-size:1.14vw}
+.ftv-grid,.ftv-genres{display:flex;flex-flow:row wrap;align-items:flex-start;width:100%}
+.ftv .ftv-grid>a.ftv-card{flex:none;width:14.75%;max-width:14.75%;margin:0 2.25% 1.3vw 0}
+.ftv .ftv-grid>a.ftv-card:nth-child(6n){margin-right:0}
+.ftv-grid .ftv-poster{height:33.5vh;max-height:20vw;padding-top:0}
+.ftv-grid .ftv-caption{padding-top:.6vw}
+.ftv-grid .ftv-name{min-width:0;font-size:1.28vw}
+.ftv-grid .ftv-year{font-size:1.1vw}
 .ftv-pages{display:flex;justify-content:center;margin-top:2vw}
 .ftv-picker{padding:3vh 4.5vw}
-.ftv-genres{margin-top:4.4vh;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:1.7vw}
+.ftv-genres{margin-top:4.4vh}
+.ftv .ftv-genres>button.ftv-tile{flex:none;width:23.5%;max-width:23.5%;margin:0 1.9% 1.7vw 0}
+.ftv .ftv-genres>button.ftv-tile:nth-child(4n){margin-right:0}
 .ftv button.ftv-tile{overflow:hidden;height:19.2vh;background:linear-gradient(146deg,var(--tone),#1a1f2c);color:#fff;text-align:left;font-size:1.82vw;padding:4.8vw 1.6vw 1.2vw}
 .ftv-tile:before{content:"";position:absolute;right:-2.7vw;top:-4vw;width:11vw;height:11vw;border-radius:50%;border:1px solid rgba(255,255,255,.21);box-shadow:0 0 0 1.2vw rgba(255,255,255,.04),0 0 0 2.6vw rgba(255,255,255,.03)}
 .ftv-tile-no{position:absolute;top:1vw;left:1.6vw;color:#fff;opacity:.7;font-size:1.15vw}
@@ -299,7 +313,9 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
   // One entry per movie and episode. Persist no stream URLs or player credentials.
   function readProgress() {
     try {
-      var list = JSON.parse(localStorage.getItem(progressKey));
+      var saved = localStorage.getItem(progressKey);
+      // Seed T4 from the local history until it has its own first save.
+      var list = JSON.parse(saved === null ? localStorage.getItem('films-tv-progression-v2') : saved);
       return Array.isArray(list) ? list.slice(0,60).map(function (p) {
         var movie = safeMovie(p);
         if (!movie.href || !movie.title || !p || !validTimes(p.position, p.duration) || p.position < 5) return null;
@@ -575,8 +591,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     return p;
   }
 
-  function mountCatalogue() {
-    var nativeGrid = document.querySelector('.gr[data-suite="genre"][data-genre="29"]');
+  function mountCatalogue(nativeGrid) {
     var initial = nativeGrid ? fromCards(nativeGrid) : [];
     var total = Number(attr(nativeGrid, 'data-total')) || 0;
     var state = { mode: '', requestId: 0 };
@@ -606,7 +621,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     });
     var switcher = append(box('ftv-return'), [reopen]);
     switcher.hidden = true;
-    append(header, [brand(), append(nav, tabs), box('ftv-version', '2.0.1')]);
+    append(header, [brand(), append(nav, tabs), box('ftv-version', 'T4 · 2.0.2')]);
 
     var eyebrow = box('ftv-kicker');
     var title = box('ftv-main-title', '', 'h1');
@@ -642,7 +657,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     document.body.style.overflow = 'hidden';
 
     var rows = [], shelfData = null, loadingHome = false, remembered = null;
-    var activeTab, lastBody, lastGenre = 0, pendingColumn = -1;
+    var activeTab, lastBody, lastGenre = 0, pendingIndex = -1;
     var descriptionTimer, descriptionRequest, currentMovie, synopsis = Object.create(null);
     var remote = remoteControls(panel, function () { return first() || activeTab; }, move, highlight);
     var schedule = posterWindow(panel, collectPosters, repairPage);
@@ -659,7 +674,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       if (state.pageRequest) state.pageRequest.abort();
       clearTimeout(state.repairTimer);
       selectionTitle.textContent = '';
-      pendingColumn = -1;
+      pendingIndex = -1;
       lastBody = null;
       state = { mode:mode, term:term || '', genre:genre || null, requestId:state.requestId,
         checked:Object.create(null), films:[], total:0, offset:0, more:true, failed:false, busy:false, xhr:null };
@@ -787,7 +802,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         });
       }
       if (shelfData) extraRows();
-      if (!rows.length) { browse(); return; }
+      if (!rows.length) { browse(null, true); return; }
       var target = saved || remembered;
       var row = target && rows.find(function (r) { return r.name === target.row; });
       var restoreCard = row && all(row.track, 'a').find(function (a) { return a.href === target.href; });
@@ -847,15 +862,17 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       var cols = columns(grid);
       i = control._index;
       var col = i % cols;
-      if (horizontal) return col + step < 0 || col + step >= cols ? control : grid.children[i + step] || control;
-      if (step < 0) return grid.children[i - cols] || (form.hidden ? activeTab : searchButton);
-      if (grid.children[i + cols]) return grid.children[i + cols];
-      if (i - col + cols < grid.children.length) return grid.lastElementChild;
+      if (horizontal && (col + step < 0 || col + step >= cols)) return control;
+      if (!horizontal && step < 0) return grid.children[i - cols] || (form.hidden ? activeTab : searchButton);
+      var target = i + (horizontal ? step : cols);
+      if (grid.children[target]) return grid.children[target];
       if (state.failed) return retryButton;
       if (state.more) {
-        pendingColumn = col;
+        // A 20-title page ends mid-row. Preserve the exact destination
+        // when Down or Right outruns the next network request.
+        pendingIndex = target;
         if (!state.busy) loadMore();
-      }
+      } else if (!horizontal && i - col + cols < grid.children.length) return grid.lastElementChild;
       return control;
     }
 
@@ -878,7 +895,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }
 
     function highlight(node) {
-      pendingColumn = -1;
+      pendingIndex = -1;
       if (tabs.indexOf(node) >= 0) return;
       lastBody = node;
       if (node._row) {
@@ -997,11 +1014,17 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         if (expected > 0) state.total = expected;
         addMovies(items);
         if (advanced > 0 && state.films.length === before) state.more = false;
+        if (state.openHome && state.films.length) {
+          initial = state.films.slice();
+          total = state.total;
+          showHome();
+          return;
+        }
         updateStatus();
-        var wanted = pendingColumn;
-        pendingColumn = -1;
+        var wanted = pendingIndex;
+        pendingIndex = -1;
         if (wanted >= 0 && state.films.length > before) {
-          remote.select(grid.children[Math.min(before + wanted, state.films.length - 1)]);
+          remote.select(grid.children[Math.min(wanted, state.films.length - 1)]);
         } else if (focusAfterLoad && (remote.current() === activated || panel.querySelector('.films-tv__selected') === oldSelection)) {
           remote.select(grid.children[before] || grid.lastElementChild || (searching ? search : activeTab));
         }
@@ -1012,8 +1035,8 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         state.failed = true;
         state.xhr = null;
         updateStatus();
-        if ((focusAfterLoad && panel.querySelector('.films-tv__selected') === oldSelection) || pendingColumn >= 0) remote.select(retryButton);
-        pendingColumn = -1;
+        if ((focusAfterLoad && panel.querySelector('.films-tv__selected') === oldSelection) || pendingIndex >= 0) remote.select(retryButton);
+        pendingIndex = -1;
       }
 
       function useNativeResults() {
@@ -1072,8 +1095,9 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       pagination.hidden = moreButton.hidden && retryButton.hidden;
     }
 
-    function browse(genre) {
+    function browse(genre, openHome) {
       begin(genre ? 'genre' : 'featured', '', genre);
+      state.openHome = openHome;
       heading.textContent = genre ? genre.title : 'À l’affiche';
       if (!genre) {
         addMovies(initial);
@@ -1169,6 +1193,26 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refocus(); });
     if (!restore()) showHome();
     requestAnimationFrame(refocus);
+
+    // Some first loads replace the contents of the body after the initial
+    // render. Keep the same controls, listeners and selected title.
+    var style = document.getElementById('films-tv-styles');
+    if (window.MutationObserver) {
+      var guard = new MutationObserver(function () {
+        if (!document.body || !document.head) return;
+        if (!document.head.contains(style)) document.head.appendChild(style);
+        if (!document.body.contains(panel) || !document.body.contains(switcher)) {
+          append(document.body, [panel, switcher]);
+          if (!panel.hidden) document.body.style.overflow = 'hidden';
+          guard.observe(document.body, { childList:true });
+          refocus();
+        }
+      });
+      guard.observe(document.documentElement, { childList:true });
+      guard.observe(document.head, { childList:true });
+      guard.observe(document.body, { childList:true });
+      setTimeout(function () { guard.disconnect(); }, 12000);
+    }
   }
 
   function postPlayback(target, origin, action, channel, data) {
@@ -1856,42 +1900,111 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     }, true);
   }
 
+  // The host may inject before <head>, after DOMContentLoaded or while
+  // the site is still building its first page. Wait for actual usable data.
   function start() {
-    if (!document.body || !document.head) return;
-    path = location.pathname.match(/^\/([a-z0-9]+)\/(b|c|home)\/ivdid(?:\/|$)/i);
-    if (location.protocol !== 'https:' || !/^(www\.)?ivdid\.com$/i.test(location.hostname) || !path) return;
+    var detail = path[2] === 'b';
+    var selector = '.gr[data-suite="genre"][data-genre="29"]';
+    var started = Date.now(), done = false;
+    var watcher, timer, pending, splash, fallback, triedFallback = false;
+    window.__filmsTvStarting = true;
 
-    if (document.readyState === 'loading') {
-      var featuredGrid = document.querySelector('.gr[data-suite="genre"][data-genre="29"]');
-      var visibleCount = featuredGrid && Number(featuredGrid.getAttribute('data-depuis'));
-      var catalogueReady = featuredGrid && visibleCount > 0 && featuredGrid.querySelectorAll('a.c__titre').length >= visibleCount;
-      var playerReady = path[2] === 'b' && document.querySelector('.fh__identite .resume__texte');
-      if (!catalogueReady && !playerReady) return;
+    function usable(grid) {
+      if (!grid) return false;
+      var links = grid.querySelectorAll('a.c__titre[href]');
+      var expected = Math.max(1, Number(attr(grid, 'data-depuis')) || 1);
+      if (links.length < Math.min(expected, batch)) return false;
+      var first = links[0], last = links[links.length - 1];
+      return !!(text(first) && text(last) && movieAddress(attr(first, 'href')) && movieAddress(attr(last, 'href')));
     }
 
-    if (startupObserver) startupObserver.disconnect();
-    document.removeEventListener('DOMContentLoaded', start);
-    if (window.__filmsTvLoaded || document.getElementById('films-tv-styles')) return;
-    if (path[2] === 'b' && !document.querySelector('.lecteur, .fh')) return;
-    if (path[2] !== 'b' && !document.querySelector('.gr, .mp, .accueil__rangees, .pg')) return;
-    window.__filmsTvLoaded = true;
-    base = '/' + path[1];
-    featuredUrl = base + '/c/ivdid/29/0';
-    homeUrl = base + '/home/ivdid';
-    mountStyles();
-    if (path[2] === 'b') mountPlayerControls();
-    else mountCatalogue();
+    function hideSplash() {
+      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+    }
+
+    function finish() {
+      done = true;
+      if (watcher) watcher.disconnect();
+      if (fallback) fallback.abort();
+      clearTimeout(pending);
+      clearInterval(timer);
+      document.removeEventListener('DOMContentLoaded', check);
+      window.removeEventListener('load', check);
+      window.removeEventListener('pageshow', check);
+      hideSplash();
+      window.__filmsTvStarting = false;
+    }
+
+    function open(grid) {
+      if (done || !document.body || !document.head) return;
+      finish();
+      if (window.__filmsTvLoaded || document.getElementById('films-tv-styles')) return;
+      window.__filmsTvLoaded = true;
+      mountStyles();
+      if (detail) mountPlayerControls();
+      else mountCatalogue(grid);
+    }
+
+    function check() {
+      if (done) return;
+      var elapsed = Date.now() - started;
+      if (elapsed >= 20000) { finish(); return; }
+      if (!document.body || !document.head) return;
+      if (detail) {
+        if (document.querySelector('.lecteur') &&
+            (document.readyState !== 'loading' || document.querySelector('.fh__identite .resume__texte'))) open();
+        return;
+      }
+
+      var grid = document.querySelector(selector);
+      if (usable(grid)) { open(grid); return; }
+      if (elapsed >= 5000) hideSplash();
+      else if (!splash) {
+        splash = box('', 'Films TV · Chargement du catalogue…');
+        splash.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483600;background:#0b0e15;color:#ffcf74;font:600 1.8vw/100vh Arial,sans-serif;text-align:center;pointer-events:none';
+        document.body.appendChild(splash);
+      }
+
+      // A landing page can have a header but no featured grid. Read just
+      // the catalogue markup once, never execute a second copy of the site.
+      if (elapsed < 1500 || triedFallback || document.readyState === 'loading' ||
+          !document.querySelector('.mp, .pg, .gr, .accueil__rangees')) return;
+      triedFallback = true;
+      fallback = getMetadata(featuredUrl, function (html) {
+        fallback = null;
+        if (done) return;
+        var found = document.querySelector(selector);
+        if (!usable(found) && html) found = fragment(html).querySelector(selector);
+        // On a recognized catalogue page with an empty grid, use the same
+        // first-page request and retry controls as the featured tab.
+        open(usable(found) ? found : null);
+      });
+    }
+
+    function scheduleCheck() {
+      if (pending || done) return;
+      pending = setTimeout(function () { pending = null; check(); }, 32);
+    }
+
+    if (window.MutationObserver) {
+      watcher = new MutationObserver(scheduleCheck);
+      watcher.observe(document, { childList:true, subtree:true, characterData:true });
+    }
+    document.addEventListener('DOMContentLoaded', check);
+    window.addEventListener('load', check);
+    window.addEventListener('pageshow', check);
+    timer = setInterval(check, 250);
+    check();
   }
 
   if (window.parent !== window && location.protocol === 'https:' && !catalogueOrigin.test(location.origin)) {
     mountEmbeddedPlayer();
     return;
   }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
-    startupObserver = new MutationObserver(start);
-    startupObserver.observe(document, { childList: true, subtree: true });
-  }
+  path = location.pathname.match(/^\/([a-z0-9]+)\/(b|c|home)\/ivdid(?:\/|$)/i);
+  if (window.parent !== window || !catalogueOrigin.test(location.origin) || !path) return;
+  base = '/' + path[1];
+  featuredUrl = base + '/c/ivdid/29/0';
+  homeUrl = base + '/home/ivdid';
   start();
 }());
