@@ -1,6 +1,6 @@
 {
   "name": "films-tv-tizen4",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "description": "Version pour Tizen 4. Six affiches par ligne, recherche et reprise par épisode.",
   "packageType": "mods",

@@ -621,7 +621,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
     });
     var switcher = append(box('ftv-return'), [reopen]);
     switcher.hidden = true;
-    append(header, [brand(), append(nav, tabs), box('ftv-version', 'T4 · 2.0.2')]);
+    append(header, [brand(), append(nav, tabs), box('ftv-version', 'T4 · 2.0.3')]);
 
     var eyebrow = box('ftv-kicker');
     var title = box('ftv-main-title', '', 'h1');
@@ -1220,7 +1220,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
   }
 
   // This adapter only controls the player already on the page. It never reads a media URL.
-  function mediaSession(container, resume, save) {
+  function mediaSession(container, resume, save, refreshPlayer) {
     var hud = element('div', { class:'ftv-hud', role:'status', hidden:'' });
     var caption = box('ftv-command'), time = box('ftv-elapsed'), fill = box('ftv-fill');
     append(hud, [append(box('ftv-legend'), [caption, time]), append(box('ftv-line'), [fill])]);
@@ -1231,6 +1231,25 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
 
     var opening = Date.now(), lastStart = 0, startCount = 0, playId = 0;
     var pausedByUser = false, needsInput = false, hintShown = false, waiting = false;
+    var refreshed = !!(resume && resume.refreshed);
+    var refreshAfter = 0, observed = null, playerCode = '';
+
+    // Keep only the numeric player code. Error messages may contain private URLs.
+    function onPlayerError(event) {
+      if (closed || started || !event) return;
+      var code = String(event.code || '');
+      if (/^[0-9]{1,6}$/.test(code)) playerCode = code;
+      if (hintShown && !pausedByUser) showProblem(snapshot());
+    }
+
+    function observeErrors(api) {
+      if (observed || typeof api.on !== 'function' || typeof api.off !== 'function') return;
+      observed = api;
+      try {
+        api.on('error', onPlayerError);
+        api.on('setupError', onPlayerError);
+      } catch (ignore) {}
+    }
 
     function snapshot() {
       // JW owns its internal <video>, which can still be empty while idle.
@@ -1238,6 +1257,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       if (typeof window.jwplayer === 'function') {
         try {
           var jw = window.jwplayer('player');
+          if (jw) observeErrors(jw);
           var state = jw.getState();
           if (state && typeof jw.play === 'function') {
             var d = NaN, t = NaN;
@@ -1249,7 +1269,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         } catch (ignore) {}
       }
       var v = container.querySelector('#player video') || container.querySelector('video');
-      if (!v || (!v.readyState && !v.hasAttribute('src') && !v.querySelector('source') && !v.srcObject)) return null;
+      if (!v || (!v.error && !v.readyState && !v.hasAttribute('src') && !v.querySelector('source') && !v.srcObject)) return null;
       if (!v.readyState && v.closest('.jwplayer,.jw-media')) return null;
       return {
         api:v, state:v.error ? 'error' : v.ended ? 'complete' : v.paused ? 'paused' : v.readyState < 2 ? 'buffering' : 'playing',
@@ -1279,33 +1299,54 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       waiting = true;
     }
 
+    function showProblem(s) {
+      var video = container.querySelector('#player video') || container.querySelector('video');
+      var code = video && video.error && video.error.code;
+      var reason = ['','Lecture interrompue (1)','Erreur réseau (2)','Décodage impossible (3)','Source ou format non pris en charge (4)'][code];
+      if (playerCode) reason = 'Erreur du lecteur JW ' + playerCode;
+      if (!reason) reason = !s ? 'Lecteur non prêt' : s.state === 'error' ? 'Erreur du lecteur' :
+        refreshed ? 'Lecture toujours bloquée' : 'Chargement en attente';
+      showWaiting(reason + ' · OK pour réessayer · Retour pour quitter');
+      clearTimeout(hideTimer);
+    }
+
     function play(s, manual) {
       var id = ++playId;
       pausedByUser = needsInput = false;
       startCount++;
       lastStart = Date.now();
-      function rejected() {
+      function rejected(error) {
         if (closed || id !== playId || pausedByUser) return;
+        if (playerCode || (error && error.name === 'NotSupportedError') || (!s.jw && s.api.error)) {
+          hintShown = true;
+          showProblem(snapshot());
+          return;
+        }
         needsInput = true;
         showWaiting('Appuie sur OK pour lancer la lecture');
       }
       try {
-        // Only a deliberate retry after a long, stalled start may reset the player.
+        // A fresh player is a last resort after an explicit OK on a stalled start.
         if (manual && !started && lastStart - opening >= 8000) {
-          if (s.jw && s.state === 'buffering' && typeof s.api.stop === 'function') s.api.stop();
-          if (!s.jw && s.state === 'error') s.api.load();
           hintShown = false;
           opening = lastStart;
+          playerCode = '';
+          if (!refreshed && refreshPlayer && !refreshAfter) refreshAfter = lastStart + 6500;
+          try {
+            if (s.jw && s.state === 'buffering' && typeof s.api.stop === 'function') s.api.stop();
+            if (!s.jw && (s.state === 'error' || s.state === 'buffering')) s.api.load();
+          } catch (ignore) {}
         }
         var result = s.api.play();
         if (result && typeof result.then === 'function') result.then(function () {}, rejected);
         if (manual) showWaiting('Démarrage…');
-      } catch (ignore) { rejected(); }
+      } catch (error) { rejected(error); }
     }
 
     function checkStart(s) {
       if (s && s.state === 'playing') {
         started = true;
+        refreshAfter = 0;
         if (waiting) {
           clearTimeout(hideTimer);
           hud.hidden = true;
@@ -1314,14 +1355,21 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
         return;
       }
       if (started || pausedByUser) return;
+      if (refreshAfter && Date.now() >= refreshAfter) {
+        refreshAfter = 0;
+        if (!needsInput && !document.hidden && (!s || !(s.position > 0))) {
+          refreshed = true;
+          showWaiting('Réouverture du lecteur…');
+          refreshPlayer();
+          return;
+        }
+      }
       var elapsed = Date.now() - opening;
       var idle = s && (s.state === 'paused' || s.state === 'idle');
       if (idle && !needsInput && startCount < 2 && Date.now() - lastStart >= 1800) play(s, false);
       if (!hintShown && elapsed >= 8000) {
         hintShown = true;
-        if (!s) showWaiting('Lecteur non prêt · Retour pour revenir à la fiche');
-        else if (s.state === 'error') showWaiting('Erreur du lecteur · OK pour réessayer · Retour pour quitter');
-        else showWaiting('Chargement en attente · OK pour réessayer · Retour pour quitter');
+        showProblem(s);
       }
     }
 
@@ -1375,7 +1423,19 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
 
     function command(action, repeated) {
       var s = snapshot();
-      if (!s || closed) return false;
+      if (closed) return false;
+      if (action === 'info' && !started && !pausedByUser && Date.now() - opening >= 8000) {
+        showProblem(s);
+        return true;
+      }
+      if (!s) {
+        if (!refreshed && refreshPlayer && hintShown && (action === 'toggle' || action === 'play')) {
+          refreshed = true;
+          refreshPlayer();
+          return true;
+        }
+        return false;
+      }
       var playing = s.state === 'playing';
       if (playing) started = true;
       try {
@@ -1393,6 +1453,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
           var pause = action === 'pause' || (action === 'toggle' && playing);
           if (pause) {
             playId++;
+            refreshAfter = 0;
             pausedByUser = true;
             s.api.pause();
             show('Pause');
@@ -1403,12 +1464,18 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       } catch (ignore) { show('Commande indisponible'); return false; }
     }
 
-    function onHide() { if (document.hidden) flush(true); }
+    function onHide() { if (document.hidden) { refreshAfter = 0; flush(true); } }
     function onExit() { flush(true); }
     function close() {
       if (closed) return;
       clearInterval(timer);
       clearTimeout(hideTimer);
+      if (observed) {
+        try {
+          observed.off('error', onPlayerError);
+          observed.off('setupError', onPlayerError);
+        } catch (ignore) {}
+      }
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onExit);
       var s = snapshot();
@@ -1479,6 +1546,8 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       syncDisplay();
       if (!media) media = mediaSession(document.body, resume, function (progress) {
         postPlayback(window.parent, parentOrigin, 'progress', channel, progress);
+      }, function () {
+        if (open) postPlayback(window.parent, parentOrigin, 'refresh', channel);
       });
       postPlayback(window.parent, parentOrigin, 'opened', channel);
       return true;
@@ -1730,6 +1799,37 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       connect();
     }
 
+    function watchPlayer() {
+      viewing.frame.addEventListener('load', onPlayerLoad);
+      loading.textContent = viewing.refreshed ? 'Réouverture du lecteur…' : 'Ouverture du lecteur…';
+      viewing.waitTimer = setTimeout(function () { loading.hidden = false; }, viewing.refreshed ? 0 : 1650);
+      viewing.hintTimer = setTimeout(function () {
+        clearInterval(viewing.probe);
+        loading.textContent = 'Le lecteur ne répond pas. Appuie sur Retour pour revenir à la fiche.';
+      }, 15000);
+      viewing.probe = setInterval(connect, 1100);
+      connect();
+    }
+
+    function refreshFrame() {
+      var current = viewing.frame;
+      if (viewing.closing || viewing.refreshed || !viewing.opened || !current.parentNode) return;
+      // Re-create only the site's current frame, preserving its attributes and
+      // selected episode. Ignore any late events or messages from the old frame.
+      var next = current.cloneNode(false);
+      clearLoading();
+      current.removeEventListener('load', onPlayerLoad);
+      viewing.refreshed = true;
+      viewing.opened = false;
+      viewing.origin = '';
+      viewing.channel = ++playbackChannel;
+      viewing.resume = Object.assign({}, viewing.resume, {refreshed:true});
+      viewing.frame = next;
+      viewing.player.focus();
+      current.parentNode.replaceChild(next, current);
+      watchPlayer();
+    }
+
     function sendAction(action, data) {
       var target = viewing.frame && viewing.frame.contentWindow;
       if (!target || !viewing.origin) return false;
@@ -1786,14 +1886,7 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
       player.setAttribute('tabindex', '-1');
       player.focus();
       if (frame) {
-        frame.addEventListener('load', onPlayerLoad);
-        viewing.waitTimer = setTimeout(function () { loading.hidden = false; }, 1650);
-        viewing.hintTimer = setTimeout(function () {
-          clearInterval(viewing.probe);
-          loading.textContent = 'Le lecteur ne répond pas. Appuie sur Retour pour revenir à la fiche.';
-        }, 15000);
-        viewing.probe = setInterval(connect, 1100);
-        connect();
+        watchPlayer();
       } else {
         var trigger = player.querySelector('button.lecteur__jouer, a.lecteur__jouer[href]');
         if (trigger && !player.classList.contains('joue')) trigger.click();
@@ -1816,6 +1909,8 @@ html.films-tv-embed #player video{position:absolute!important;top:0!important;le
           viewing.opened = true;
           clearLoading();
           viewing.frame.focus();
+        } else if (message.action === 'refresh') {
+          refreshFrame();
         } else if (message.action === 'progress') {
           saveProgress(message.data);
         } else if (message.action === 'closed' && viewing.closing) {
